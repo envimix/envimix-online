@@ -1222,7 +1222,7 @@ public sealed class EnvimaniaService(
             else if (hasDefaultLapCount
                 && (!hasDifferentLapCount || laps == 1)
                 && (currentWorldRecord is null || record.Time < currentWorldRecord.Time)
-                && map.Campaign?.ReleasedAt < DateTimeOffset.UtcNow.AddMonths(-1))
+                && map.Campaign?.ReleasedAt < DateTimeOffset.UtcNow.AddDays(-7))
             {
                 logger.LogInformation("New world record by {user} on map {mapName} with car {carName}: {time}ms (previous WR: {prevTime}ms)", principal.GetName(), TextFormatter.Deformat(map.Name), carName, newRecord.Time, currentWorldRecord?.Time);
 
@@ -1584,7 +1584,7 @@ public sealed class EnvimaniaService(
                 await validationWebhookChannel.Writer.WriteAsync(new ValidationWebhookDispatch(record.Map, record.Car.Id, record.Gravity, record.Laps), cancellationToken);
             }
             else if ((addition.PreviousWorldRecord is null || record.Time < addition.PreviousWorldRecord.Time)
-                && record.Map.Campaign?.ReleasedAt < DateTimeOffset.UtcNow.AddMonths(-1))
+                && record.Map.Campaign?.ReleasedAt < DateTimeOffset.UtcNow.AddDays(-7))
             {
                 logger.LogInformation("New world record by {user} on map {mapName} with car {carName}: {time}ms (previous WR: {prevTime}ms)", record.User.Id, TextFormatter.Deformat(record.Map.Name), record.Car.Id, record.Time, addition.PreviousWorldRecord?.Time);
 
