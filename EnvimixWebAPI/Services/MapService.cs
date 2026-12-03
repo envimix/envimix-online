@@ -19,10 +19,21 @@ public sealed class MapService(AppDbContext db) : IMapService
 {
     /// <summary>
     /// Whether the player satisfies the campaign progression requirements of the map (medal points, secrets).
+    /// Admins have every map unlocked.
     /// </summary>
     public async Task<bool> IsUnlockedAsync(MapEntity map, string login, CancellationToken cancellationToken)
     {
         if (map.CampaignId is not int campaignId)
+        {
+            return true;
+        }
+
+        if (map.UnlockMedalPoints is not > 0 && !map.SecretReward)
+        {
+            return true;
+        }
+
+        if (await db.Users.AnyAsync(x => x.Id == login && x.IsAdmin, cancellationToken))
         {
             return true;
         }
