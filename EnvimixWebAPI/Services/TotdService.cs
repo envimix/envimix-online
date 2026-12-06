@@ -14,10 +14,12 @@ public sealed class TotdService(AppDbContext db) : ITotdService
 {
     public async Task<MapInfo?> GetMapAsync(string titleId, CancellationToken cancellationToken)
     {
-        var mapCount = await db.Maps
-            .Include(m => m.TitlePack)
-            .Where(m => m.TitlePack!.Id == titleId && m.IsCampaignMap && m.Campaign!.Name == "")
-            .CountAsync(cancellationToken);
+        var mainCampaignNames = TitleIds.GetMainCampaignNames(titleId);
+
+        var mainCampaignMaps = db.Maps
+            .Where(m => m.TitlePackId == titleId && m.IsCampaignMap && mainCampaignNames.Contains(m.Campaign!.Name));
+
+        var mapCount = await mainCampaignMaps.CountAsync(cancellationToken);
 
         if (mapCount == 0)
         {
@@ -27,9 +29,10 @@ public sealed class TotdService(AppDbContext db) : ITotdService
         var random = CreateRandom(titleId);
         var randomMapPosition = random.Next(0, mapCount);
 
-        var map = await db.Maps
-            .Where(m => m.TitlePackId == titleId && m.IsCampaignMap && m.Campaign!.Name == "")
-            .OrderBy(m => m.Order)
+        var map = await mainCampaignMaps
+            .OrderBy(m => m.Campaign!.Name)
+            .ThenBy(m => m.Order)
+            .ThenBy(m => m.Id)
             .Skip(randomMapPosition)
             .AsNoTracking()
             .FirstOrDefaultAsync(cancellationToken);
