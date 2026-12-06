@@ -29,8 +29,9 @@ public sealed class WorldRecordWebhookProcessor : BackgroundService
         {
             try
             {
-                if (!webhook.NewRecord.Map.IsCampaignMap
-                    || webhook.NewRecord.Map.TitlePackId != "Envimix_Turbo@bigbang1112")
+                var webhookUrl = config.GetRecordWebhookUrl(webhook.NewRecord.Map.TitlePackId);
+
+                if (webhookUrl is null || !webhook.NewRecord.Map.IsCampaignMap)
                 {
                     continue;
                 }
@@ -44,7 +45,7 @@ public sealed class WorldRecordWebhookProcessor : BackgroundService
                     continue;
                 }
 
-                using var client = new DiscordWebhookClient(config["DiscordRecordWebhook"]);
+                using var client = new DiscordWebhookClient(webhookUrl);
 
                 var envEmote = ValidationWebhookProcessor.GetEnvEmote(webhook.NewRecord.Map);
                 var carEmote = ValidationWebhookProcessor.GetCarEmote(webhook.NewRecord.CarId);

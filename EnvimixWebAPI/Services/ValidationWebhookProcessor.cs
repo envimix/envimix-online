@@ -35,11 +35,13 @@ public sealed class ValidationWebhookProcessor : BackgroundService
                     continue;
                 }
 
-                if (webhook.Gravity != 0
-                    || !webhook.Map.IsCampaignMap
-                    || webhook.Map.TitlePackId != "Envimix_Turbo@bigbang1112")
+                var webhookUrl = config.GetValidationWebhookUrl(webhook.Map.TitlePackId);
+
+                if (webhookUrl is null
+                    || webhook.Gravity != 0
+                    || !webhook.Map.IsCampaignMap)
                 {
-                    logger.LogWarning("Skipping validation webhook for map {MapId} with gravity {Gravity}", webhook.Map.Id, webhook.Gravity);
+                    logger.LogWarning("Skipping validation webhook for map {MapId} of title {TitleId} with gravity {Gravity}", webhook.Map.Id, webhook.Map.TitlePackId, webhook.Gravity);
                     continue;
                 }
 
@@ -49,7 +51,7 @@ public sealed class ValidationWebhookProcessor : BackgroundService
                     continue;
                 }
 
-                using var client = new DiscordWebhookClient(config["DiscordValidationWebhook"]);
+                using var client = new DiscordWebhookClient(webhookUrl);
 
                 var envEmote = GetEnvEmote(webhook.Map);
                 var carEmote = GetCarEmote(webhook.Car);
@@ -85,13 +87,24 @@ public sealed class ValidationWebhookProcessor : BackgroundService
         }
     }
 
-    public static string GetEnvEmote(MapEntity map) => map.Collection switch
+    public static string GetEnvEmote(MapEntity map) => map.TitlePackId switch
     {
-        "Canyon" => "<:CanyonTMT:1441220239894253710>",
-        "Valley" => "<:ValleyTMT:1441220278922514482>",
-        "Lagoon" => "<:LagoonTMT:1441220242184339510>",
-        "Stadium" => "<:StadiumTMT:1441220247100067900>",
-        _ => "",
+        DiscordWebhooks.NadeoEnvimixTitleId => map.Collection switch
+        {
+            "Canyon" => "<:Canyon:1325231774284124230>",
+            "Valley" => "<:Valley:1325232380721500210>",
+            "Lagoon" => "<:Lagoon:1325231779770269770>",
+            "Stadium" => "<:Stadium:1325232362036133959>",
+            _ => "",
+        },
+        _ => map.Collection switch
+        {
+            "Canyon" => "<:CanyonTMT:1441220239894253710>",
+            "Valley" => "<:ValleyTMT:1441220278922514482>",
+            "Lagoon" => "<:LagoonTMT:1441220242184339510>",
+            "Stadium" => "<:StadiumTMT:1441220247100067900>",
+            _ => "",
+        },
     };
 
     public static string GetCarEmote(string car) => car switch

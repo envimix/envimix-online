@@ -1991,9 +1991,9 @@ public sealed class EnvimaniaService(
 
         record.Removed = true;
 
-        if (record.Map.TitlePackId == "Envimix_Turbo@bigbang1112")
+        if (config.GetRecordWebhookUrl(record.Map.TitlePackId) is string recordWebhookUrl)
         {
-            using var client = new DiscordWebhookClient(config["DiscordRecordWebhook"]);
+            using var client = new DiscordWebhookClient(recordWebhookUrl);
 
             var envEmote = ValidationWebhookProcessor.GetEnvEmote(record.Map);
             var carEmote = ValidationWebhookProcessor.GetCarEmote(record.Car.Id);
@@ -2046,12 +2046,14 @@ public sealed class EnvimaniaService(
 
         record.Removed = false;
 
-        using var client = new DiscordWebhookClient(config["DiscordRecordWebhook"]);
-
         if (record.RemovedMessageDiscordSnowflake.HasValue)
         {
             try
             {
+                var recordWebhookUrl = config.GetRecordWebhookUrl(record.Map.TitlePackId)
+                    ?? throw new InvalidOperationException($"No Discord record webhook configured for title {record.Map.TitlePackId}");
+
+                using var client = new DiscordWebhookClient(recordWebhookUrl);
                 await client.DeleteMessageAsync(record.RemovedMessageDiscordSnowflake.Value);
             }
             catch (Exception ex)
@@ -2091,23 +2093,30 @@ public sealed class EnvimaniaService(
             .Distinct()
             .ToListAsync(cancellationToken);
 
-        var turboRecordCount = await records
-            .CountAsync(x => x.Map.TitlePackId == "Envimix_Turbo@bigbang1112", cancellationToken);
+        var recordCountsByTitle = await records
+            .GroupBy(x => x.Map.TitlePackId)
+            .Select(g => new { TitleId = g.Key, Count = g.Count() })
+            .ToListAsync(cancellationToken);
 
         var removed = await records
             .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.Removed, true), cancellationToken);
 
-        if (turboRecordCount > 0)
+        foreach (var titleRecords in recordCountsByTitle)
         {
+            if (titleRecords.Count == 0 || config.GetRecordWebhookUrl(titleRecords.TitleId) is not string recordWebhookUrl)
+            {
+                continue;
+            }
+
             try
             {
-                using var client = new DiscordWebhookClient(config["DiscordRecordWebhook"]);
+                using var client = new DiscordWebhookClient(recordWebhookUrl);
                 var userLink = ValidationWebhookProcessor.GetUserLink(userModel);
-                await client.SendMessageAsync($"All **{turboRecordCount}** record{(turboRecordCount == 1 ? "" : "s")} by {userLink} were **removed**");
+                await client.SendMessageAsync($"All **{titleRecords.Count}** record{(titleRecords.Count == 1 ? "" : "s")} by {userLink} were **removed**");
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, "Failed to announce removal of all records by {Login} on Discord", request.Login);
+                logger.LogError(ex, "Failed to announce removal of all records by {Login} in title {TitleId} on Discord", request.Login, titleRecords.TitleId);
             }
         }
 
@@ -2441,9 +2450,9 @@ public sealed class EnvimaniaService(
                         await hybridCache.RemoveAsync(CacheHelper.GetMapRecordsKey(map.Id, carName, gravity, laps, "World"), cancellationToken);
                     }
 
-                    if (map.TitlePackId == "Envimix_Turbo@bigbang1112")
+                    if (config.GetValidationWebhookUrl(map.TitlePackId) is string validationWebhookUrl)
                     {
-                        using var client = new DiscordWebhookClient(config["DiscordValidationWebhook"]);
+                        using var client = new DiscordWebhookClient(validationWebhookUrl);
 
                         var envEmote = ValidationWebhookProcessor.GetEnvEmote(map);
                         var carEmote = ValidationWebhookProcessor.GetCarEmote(carName);
@@ -2641,9 +2650,9 @@ public sealed class EnvimaniaService(
                             validation = record;
                         }
 
-                        if (map.TitlePackId == "Envimix_Turbo@bigbang1112")
+                        if (config.GetRecordWebhookUrl(map.TitlePackId) is string recordWebhookUrl)
                         {
-                            using var client = new DiscordWebhookClient(config["DiscordRecordWebhook"]);
+                            using var client = new DiscordWebhookClient(recordWebhookUrl);
 
                             var envEmote = ValidationWebhookProcessor.GetEnvEmote(map);
                             var carEmote = ValidationWebhookProcessor.GetCarEmote(car);
@@ -2665,9 +2674,9 @@ public sealed class EnvimaniaService(
                         continue;
                     }
 
-                    if (validation is not null && map.TitlePackId == "Envimix_Turbo@bigbang1112")
+                    if (validation is not null && config.GetValidationWebhookUrl(map.TitlePackId) is string validationWebhookUrl)
                     {
-                        using var client = new DiscordWebhookClient(config["DiscordValidationWebhook"]);
+                        using var client = new DiscordWebhookClient(validationWebhookUrl);
 
                         var envEmote = ValidationWebhookProcessor.GetEnvEmote(map);
                         var carEmote = ValidationWebhookProcessor.GetCarEmote(car);
