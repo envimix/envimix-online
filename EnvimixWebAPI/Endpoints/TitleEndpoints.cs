@@ -231,6 +231,9 @@ public static class TitleEndpoints
 
         var calculationStartTimestamp = Stopwatch.GetTimestamp();
 
+        // titles without the default car only have Envimix stats, so skip the default car and global work entirely
+        var hasDefaultCar = TitleIds.HasDefaultCar(titleId);
+
         var playerEnvimixCompleted = new Dictionary<string, int>();
         var playerDefaultCarCompleted = new Dictionary<string, CompletionMedals>();
         var playerDefaultCarFinished = new Dictionary<string, int>();
@@ -254,12 +257,17 @@ public static class TitleEndpoints
 
         foreach (var validation in validations)
         {
+            if (!hasDefaultCar && validation.IsDefaultCar())
+            {
+                continue;
+            }
+
             var timeLoginPairs = playerRecords[$"{validation.MapId}_{validation.CarId}_{validation.Gravity}_{validation.Laps}"]
                 .OrderBy(x => x.Time) // TODO: somehow put OrderBy as part of original query
                 .ToArray();
 
             var isDefaultCar = validation.IsDefaultCar();
-            var isMainCampaign = validation.Map.Campaign?.Name == "";
+            var isMainCampaign = TitleIds.IsMainCampaign(titleId, validation.Map.Campaign?.Name);
 
             if (isMainCampaign)
             {
@@ -291,7 +299,10 @@ public static class TitleEndpoints
             {
                 recCount.Envimix += totalRecordCount;
             }
-            recCount.Global += totalRecordCount;
+            if (hasDefaultCar)
+            {
+                recCount.Global += totalRecordCount;
+            }
 
             if (!playerDefaultCarCombinationCompleted.TryGetValue(combinationKey, out var combCompleted))
             {
@@ -466,7 +477,7 @@ public static class TitleEndpoints
             })
             .ToList();
 
-        var defaultCarCompletion = playerDefaultCarCompleted
+        var defaultCarCompletion = !hasDefaultCar ? [] : playerDefaultCarCompleted
             .OrderByDescending(x => x.Value.Total)
             .ThenBy(x => x.Key)
             .Select(x => new PlayerMedals
@@ -484,7 +495,7 @@ public static class TitleEndpoints
             })
             .ToList();
 
-        var globalCompletion = playerEnvimixCompleted
+        var globalCompletion = !hasDefaultCar ? [] : playerEnvimixCompleted
             .Concat(playerDefaultCarFinished)
             .GroupBy(x => x.Key)
             .Select(g => new PlayerCompletion
@@ -504,7 +515,7 @@ public static class TitleEndpoints
                     return count == 0 ? 0f : (float)kvp.Value / count;
                 });
 
-        var defaultCarCompletionPercentages = defaultCarMedalsPossibleByCar
+        var defaultCarCompletionPercentages = !hasDefaultCar ? [] : defaultCarMedalsPossibleByCar
             .ToDictionary(
                 kvp => kvp.Key,
                 kvp =>
@@ -514,7 +525,7 @@ public static class TitleEndpoints
                     return possible == 0 ? 0f : (float)earned / possible;
                 });
 
-        var globalCompletionPercentages = envimixCarValidationCounts
+        var globalCompletionPercentages = !hasDefaultCar ? [] : envimixCarValidationCounts
             .Keys.Union(defaultCarValidationCounts.Keys)
             .ToDictionary(
                 carId => carId,
@@ -545,7 +556,7 @@ public static class TitleEndpoints
                 }
             );
 
-        var defaultCarCombinationCompletion = playerDefaultCarCombinationMedals
+        var defaultCarCombinationCompletion = !hasDefaultCar ? [] : playerDefaultCarCombinationMedals
             .ToDictionary(
                 kvp => kvp.Key,
                 kvp => kvp.Value
@@ -567,7 +578,7 @@ public static class TitleEndpoints
                     .ToList()
             );
 
-        var globalCombinationCompletion = playerDefaultCarCombinationCompleted
+        var globalCombinationCompletion = !hasDefaultCar ? [] : playerDefaultCarCombinationCompleted
             .Concat(playerEnvimixCombinationCompleted)
             .GroupBy(x => x.Key)
             .ToDictionary(
@@ -587,7 +598,7 @@ public static class TitleEndpoints
         {
             EnvimixCompletionPercentage = totalCombinations.EnvimixCount == 0 ? 0 : (float)envimixValidationCount / totalCombinations.EnvimixCount,
             DefaultCarCompletionPercentage = defaultCarMedalsPossible == 0 ? 0 : (float)defaultCarMedalsEarned / defaultCarMedalsPossible,
-            GlobalCompletionPercentage = totalCombinations.TotalCount == 0 ? 0 : (float)(envimixValidationCount + defaultCarValidationCount) / totalCombinations.TotalCount,
+            GlobalCompletionPercentage = !hasDefaultCar || totalCombinations.TotalCount == 0 ? 0 : (float)(envimixValidationCount + defaultCarValidationCount) / totalCombinations.TotalCount,
             EnvimixCompletionPercentages = envimixCompletionPercentages,
             DefaultCarCompletionPercentages = defaultCarCompletionPercentages,
             GlobalCompletionPercentages = globalCompletionPercentages,
@@ -613,6 +624,9 @@ public static class TitleEndpoints
 
         var calculationStartTimestamp = Stopwatch.GetTimestamp();
 
+        // titles without the default car only have Envimix stats, so skip the default car and global work entirely
+        var hasDefaultCar = TitleIds.HasDefaultCar(titleId);
+
         var playerEnvimixSkillpoints = new Dictionary<string, int>();
         var playerDefaultCarSkillpoints = new Dictionary<string, int>();
 
@@ -621,12 +635,17 @@ public static class TitleEndpoints
 
         foreach (var validation in validations)
         {
+            if (!hasDefaultCar && validation.IsDefaultCar())
+            {
+                continue;
+            }
+
             var timeLoginPairs = playerRecords[$"{validation.MapId}_{validation.CarId}_{validation.Gravity}_{validation.Laps}"]
                 .OrderBy(x => x.Time) // TODO: somehow put OrderBy as part of original query
                 .ToArray();
 
             var isDefaultCar = validation.IsDefaultCar();
-            var isMainCampaign = validation.Map.Campaign?.Name == "";
+            var isMainCampaign = TitleIds.IsMainCampaign(titleId, validation.Map.Campaign?.Name);
 
             var totalRecordCount = timeLoginPairs.Length;
 
@@ -698,7 +717,7 @@ public static class TitleEndpoints
             })
             .ToList();
 
-        var defaultCarMostSkillpoints = playerDefaultCarSkillpoints
+        var defaultCarMostSkillpoints = !hasDefaultCar ? [] : playerDefaultCarSkillpoints
             .OrderByDescending(x => x.Value)
             .ThenBy(x => x.Key)
             .Select(x => new PlayerScore
@@ -708,7 +727,7 @@ public static class TitleEndpoints
             })
             .ToList();
 
-        var globalMostSkillpoints = playerEnvimixSkillpoints
+        var globalMostSkillpoints = !hasDefaultCar ? [] : playerEnvimixSkillpoints
             .Concat(playerDefaultCarSkillpoints)
             .GroupBy(x => x.Key)
             .Select(g => new PlayerScore
@@ -733,7 +752,7 @@ public static class TitleEndpoints
                     .ToList()
             );
 
-        var defaultCarCombinationMostSkillpoints = playerDefaultCarCombinationSkillpoints
+        var defaultCarCombinationMostSkillpoints = !hasDefaultCar ? [] : playerDefaultCarCombinationSkillpoints
             .ToDictionary(
                 kvp => kvp.Key,
                 kvp => kvp.Value
@@ -747,7 +766,7 @@ public static class TitleEndpoints
                     .ToList()
             );
 
-        var globalCombinationMostSkillpoints = playerDefaultCarCombinationSkillpoints
+        var globalCombinationMostSkillpoints = !hasDefaultCar ? [] : playerDefaultCarCombinationSkillpoints
             .Concat(playerEnvimixCombinationSkillpoints)
             .GroupBy(x => x.Key)
             .ToDictionary(
@@ -790,6 +809,9 @@ public static class TitleEndpoints
 
         var calculationStartTimestamp = Stopwatch.GetTimestamp();
 
+        // titles without the default car only have Envimix stats, so skip the default car and global work entirely
+        var hasDefaultCar = TitleIds.HasDefaultCar(titleId);
+
         var playerEnvimixActivityPoints = new Dictionary<string, int>();
         var playerDefaultCarActivityPoints = new Dictionary<string, int>();
 
@@ -799,12 +821,17 @@ public static class TitleEndpoints
 
         foreach (var validation in validations)
         {
+            if (!hasDefaultCar && validation.IsDefaultCar())
+            {
+                continue;
+            }
+
             var timeLoginPairs = playerRecords[$"{validation.MapId}_{validation.CarId}_{validation.Gravity}_{validation.Laps}"]
                 .OrderBy(x => x.Time) // TODO: somehow put OrderBy as part of original query
                 .ToArray();
 
             var isDefaultCar = validation.IsDefaultCar();
-            var isMainCampaign = validation.Map.Campaign?.Name == "";
+            var isMainCampaign = TitleIds.IsMainCampaign(titleId, validation.Map.Campaign?.Name);
 
             var totalRecordCount = timeLoginPairs.Length;
 
@@ -889,7 +916,7 @@ public static class TitleEndpoints
             })
             .ToList();
 
-        var defaultCarMostActivityPoints = playerDefaultCarActivityPoints
+        var defaultCarMostActivityPoints = !hasDefaultCar ? [] : playerDefaultCarActivityPoints
             .OrderByDescending(x => x.Value)
             .ThenBy(x => x.Key)
             .Select(x => new PlayerScore
@@ -899,7 +926,7 @@ public static class TitleEndpoints
             })
             .ToList();
 
-        var globalMostActivityPoints = playerEnvimixActivityPoints
+        var globalMostActivityPoints = !hasDefaultCar ? [] : playerEnvimixActivityPoints
             .Concat(playerDefaultCarActivityPoints)
             .GroupBy(x => x.Key)
             .Select(g => new PlayerScore
@@ -924,7 +951,7 @@ public static class TitleEndpoints
                     .ToList()
             );
 
-        var defaultCarCombinationMostActivityPoints = playerDefaultCarCombinationActivityPoints
+        var defaultCarCombinationMostActivityPoints = !hasDefaultCar ? [] : playerDefaultCarCombinationActivityPoints
             .ToDictionary(
                 kvp => kvp.Key,
                 kvp => kvp.Value
@@ -938,7 +965,7 @@ public static class TitleEndpoints
                     .ToList()
             );
 
-        var globalCombinationMostActivityPoints = playerDefaultCarCombinationActivityPoints
+        var globalCombinationMostActivityPoints = !hasDefaultCar ? [] : playerDefaultCarCombinationActivityPoints
             .Concat(playerEnvimixCombinationActivityPoints)
             .GroupBy(x => x.Key)
             .ToDictionary(
@@ -991,6 +1018,9 @@ public static class TitleEndpoints
 
         var calculationStartTimestamp = Stopwatch.GetTimestamp();
 
+        // titles without the default car only have Envimix stats, so skip the default car and global work entirely
+        var hasDefaultCar = TitleIds.HasDefaultCar(titleId);
+
         var playerEnvimixSkillpoints = new Dictionary<string, int>();
         var playerEnvimixActivityPoints = new Dictionary<string, int>();
         var playerEnvimixCompleted = new Dictionary<string, int>();
@@ -1015,6 +1045,11 @@ public static class TitleEndpoints
 
         foreach (var validation in validations)
         {
+            if (!hasDefaultCar && validation.IsDefaultCar())
+            {
+                continue;
+            }
+
             var timeLoginPairs = playerRecords[$"{validation.MapId}_{validation.CarId}_{validation.Gravity}_{validation.Laps}"]
                 .OrderBy(x => x.Time) // TODO: somehow put OrderBy as part of original query
                 .ToArray();
@@ -1028,7 +1063,7 @@ public static class TitleEndpoints
                 .GetValueOrDefault($"{validation.CarId}_{validation.Gravity}_Time");
 
             var isDefaultCar = validation.IsDefaultCar();
-            var isMainCampaign = validation.Map.Campaign?.Name == "";
+            var isMainCampaign = TitleIds.IsMainCampaign(titleId, validation.Map.Campaign?.Name);
 
             if (isMainCampaign)
             {
@@ -1074,7 +1109,10 @@ public static class TitleEndpoints
             {
                 recCount.Envimix += totalRecordCount;
             }
-            recCount.Global += totalRecordCount;
+            if (hasDefaultCar)
+            {
+                recCount.Global += totalRecordCount;
+            }
 
             if (!playerDefaultCarCombinationSkillpoints.TryGetValue(combinationKey, out var combSkillpoints))
             {
@@ -1263,7 +1301,7 @@ public static class TitleEndpoints
             })
             .ToList();
 
-        var defaultCarMostSkillpoints = playerDefaultCarSkillpoints
+        var defaultCarMostSkillpoints = !hasDefaultCar ? [] : playerDefaultCarSkillpoints
             .OrderByDescending(x => x.Value)
             .ThenBy(x => x.Key)
             .Select(x => new PlayerScore
@@ -1273,7 +1311,7 @@ public static class TitleEndpoints
             })
             .ToList();
 
-        var defaultCarMostActivityPoints = playerDefaultCarActivityPoints
+        var defaultCarMostActivityPoints = !hasDefaultCar ? [] : playerDefaultCarActivityPoints
             .OrderByDescending(x => x.Value)
             .ThenBy(x => x.Key)
             .Select(x => new PlayerScore
@@ -1283,7 +1321,7 @@ public static class TitleEndpoints
             })
             .ToList();
 
-        var defaultCarCompletion = playerDefaultCarCompleted
+        var defaultCarCompletion = !hasDefaultCar ? [] : playerDefaultCarCompleted
             .OrderByDescending(x => x.Value)
             .ThenBy(x => x.Key)
             .Select(x => new PlayerCompletion
@@ -1293,7 +1331,7 @@ public static class TitleEndpoints
             })
             .ToList();
 
-        var globalMostSkillpoints = playerEnvimixSkillpoints
+        var globalMostSkillpoints = !hasDefaultCar ? [] : playerEnvimixSkillpoints
             .Concat(playerDefaultCarSkillpoints)
             .GroupBy(x => x.Key)
             .Select(g => new PlayerScore
@@ -1304,7 +1342,7 @@ public static class TitleEndpoints
             .OrderByDescending(x => x.Score)
             .ToList();
 
-        var globalMostActivityPoints = playerEnvimixActivityPoints
+        var globalMostActivityPoints = !hasDefaultCar ? [] : playerEnvimixActivityPoints
             .Concat(playerDefaultCarActivityPoints)
             .GroupBy(x => x.Key)
             .Select(g => new PlayerScore
@@ -1315,7 +1353,7 @@ public static class TitleEndpoints
             .OrderByDescending(x => x.Score)
             .ToList();
 
-        var globalCompletion = playerEnvimixCompleted
+        var globalCompletion = !hasDefaultCar ? [] : playerEnvimixCompleted
             .Concat(playerDefaultCarCompleted)
             .GroupBy(x => x.Key)
             .Select(g => new PlayerCompletion
@@ -1335,7 +1373,7 @@ public static class TitleEndpoints
                     return count == 0 ? 0f : (float)kvp.Value / count;
                 });
 
-        var defaultCarCompletionPercentages = defaultCarValidationCounts
+        var defaultCarCompletionPercentages = !hasDefaultCar ? [] : defaultCarValidationCounts
             .ToDictionary(
                 kvp => kvp.Key,
                 kvp =>
@@ -1344,7 +1382,7 @@ public static class TitleEndpoints
                     return count == 0 ? 0f : (float)kvp.Value / count;
                 });
 
-        var globalCompletionPercentages = envimixCarValidationCounts
+        var globalCompletionPercentages = !hasDefaultCar ? [] : envimixCarValidationCounts
             .Keys.Union(defaultCarValidationCounts.Keys)
             .ToDictionary(
                 carId => carId,
@@ -1403,7 +1441,7 @@ public static class TitleEndpoints
                 }
             );
 
-        var defaultCarCombinationMostSkillpoints = playerDefaultCarCombinationSkillpoints
+        var defaultCarCombinationMostSkillpoints = !hasDefaultCar ? [] : playerDefaultCarCombinationSkillpoints
             .ToDictionary(
                 kvp => kvp.Key,
                 kvp => kvp.Value
@@ -1417,7 +1455,7 @@ public static class TitleEndpoints
                     .ToList()
             );
 
-        var defaultCarCombinationMostActivityPoints = playerDefaultCarCombinationActivityPoints
+        var defaultCarCombinationMostActivityPoints = !hasDefaultCar ? [] : playerDefaultCarCombinationActivityPoints
             .ToDictionary(
                 kvp => kvp.Key,
                 kvp => kvp.Value
@@ -1431,7 +1469,7 @@ public static class TitleEndpoints
                     .ToList()
             );
 
-        var defaultCarCombinationCompletion = playerDefaultCarCombinationCompleted
+        var defaultCarCombinationCompletion = !hasDefaultCar ? [] : playerDefaultCarCombinationCompleted
             .ToDictionary(
                 kvp => kvp.Key,
                 kvp =>
@@ -1449,7 +1487,7 @@ public static class TitleEndpoints
                 }
             );
 
-        var globalCombinationMostSkillpoints = playerDefaultCarCombinationSkillpoints
+        var globalCombinationMostSkillpoints = !hasDefaultCar ? [] : playerDefaultCarCombinationSkillpoints
             .Concat(playerEnvimixCombinationSkillpoints)
             .GroupBy(x => x.Key)
             .ToDictionary(
@@ -1465,7 +1503,7 @@ public static class TitleEndpoints
                     .ToList()
             );
 
-        var globalCombinationMostActivityPoints = playerDefaultCarCombinationActivityPoints
+        var globalCombinationMostActivityPoints = !hasDefaultCar ? [] : playerDefaultCarCombinationActivityPoints
             .Concat(playerEnvimixCombinationActivityPoints)
             .GroupBy(x => x.Key)
             .ToDictionary(
@@ -1481,7 +1519,7 @@ public static class TitleEndpoints
                     .ToList()
             );
 
-        var globalCombinationCompletion = playerDefaultCarCombinationCompleted
+        var globalCombinationCompletion = !hasDefaultCar ? [] : playerDefaultCarCombinationCompleted
             .Concat(playerEnvimixCombinationCompleted)
             .GroupBy(x => x.Key)
             .ToDictionary(
@@ -1502,14 +1540,14 @@ public static class TitleEndpoints
 
         var players = await cache.GetOrCreateAsync($"TitleStatsPlayers_{titleId}", async entry =>
         {
-            return await userService.GetTitleUserInfosAsync(globalCompletion.Select(x => x.Login), cancellationToken);
+            return await userService.GetTitleUserInfosAsync((hasDefaultCar ? globalCompletion : envimixCompletion).Select(x => x.Login), cancellationToken);
         }, new() { Expiration = TimeSpan.FromHours(1) }, tags: ["user"], cancellationToken: cancellationToken);
 
         return TypedResults.Ok(new TitleStats
         {
             EnvimixCompletionPercentage = totalCombinations.EnvimixCount == 0 ? 0 : (float)envimixValidationCount / totalCombinations.EnvimixCount,
             DefaultCarCompletionPercentage = totalCombinations.DefaultCarCount == 0 ? 0 : (float)defaultCarValidationCount / totalCombinations.DefaultCarCount,
-            GlobalCompletionPercentage = totalCombinations.TotalCount == 0 ? 0 : (float)(envimixValidationCount + defaultCarValidationCount) / totalCombinations.TotalCount,
+            GlobalCompletionPercentage = !hasDefaultCar || totalCombinations.TotalCount == 0 ? 0 : (float)(envimixValidationCount + defaultCarValidationCount) / totalCombinations.TotalCount,
             EnvimixCompletionPercentages = envimixCompletionPercentages,
             DefaultCarCompletionPercentages = defaultCarCompletionPercentages,
             GlobalCompletionPercentages = globalCompletionPercentages,

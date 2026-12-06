@@ -2509,12 +2509,15 @@ public sealed class EnvimaniaService(
 
         return await hybridCache.GetOrCreateAsync($"TotalCombinations_{titleId}", async token =>
         {
-            var mapCount = await db.Maps
-                .Where(x => x.TitlePackId == titleId && x.IsCampaignMap && x.Campaign!.Name == "")
+            var mainCampaignNames = TitleIds.GetMainCampaignNames(titleId);
+
+            var mainCampaignMaps = db.Maps
+                .Where(x => x.TitlePackId == titleId && x.IsCampaignMap && mainCampaignNames.Contains(x.Campaign!.Name));
+
+            var mapCount = await mainCampaignMaps
                 .CountAsync(cancellationToken);
 
-            var environmentEnvimixMapCount = await db.Maps
-                .Where(x => x.TitlePackId == titleId && x.IsCampaignMap && x.Campaign!.Name == "")
+            var environmentEnvimixMapCount = await mainCampaignMaps
                 .GroupBy(x => x.Collection)
                 .ToDictionaryAsync(g => g.Key, g => g.Count(), cancellationToken);
 
