@@ -2420,7 +2420,7 @@ public sealed class EnvimaniaService(
                             Gravity = gravity,
                             DrivenAt = lastModified.Value, // + request.PreferenceNumber
                             ServersideDrivenAt = lastModified.Value,
-                            Title = map.TitlePack,
+                            TitleId = map.TitlePackId,
                             Laps = laps,
                             Time = lbEntry.Score.TotalMilliseconds,
                             Score = ghost.StuntScore ?? -1,
