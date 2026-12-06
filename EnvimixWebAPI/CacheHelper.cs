@@ -53,11 +53,6 @@ internal static class CacheHelper
         return "Gravity";
     }
 
-    public static string GetOfficialRecordsKey(string mapUid, string carName, string zone)
-    {
-        return $"OfficialRecords:{mapUid}:{carName}:{zone}";
-    }
-
     public static string GetMapRecordsKey(string mapUid, string car, int gravity, int laps, string zone)
     {
         return $"MapRecords:{mapUid}:{car}:{gravity}:{laps}:{zone}";
