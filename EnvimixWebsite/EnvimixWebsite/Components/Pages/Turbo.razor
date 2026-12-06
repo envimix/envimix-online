@@ -98,12 +98,9 @@
 
     protected override async Task OnInitializedAsync()
     {
-        hasPreview = await Cache.GetOrCreateAsync("turbo:hasPreview", async _ =>
-        {
-            var fileInfo = Env.ContentRootFileProvider.GetFileInfo(Path.Combine("EnvimixTurboPreview", "Envimix_Turbo@bigbang1112.Title.Pack.Gbx"));
-
-            return fileInfo.Exists && !fileInfo.IsDirectory && fileInfo.PhysicalPath is not null;
-        }, new() { Expiration = TimeSpan.FromMinutes(1) });
+        hasPreview = await Cache.GetOrCreateAsync($"title:{TitlePreviews.EnvimixTurbo}:hasPreview", _ =>
+            ValueTask.FromResult(TitlePreviews.GetFile(Env, TitlePreviews.EnvimixTurbo) is not null),
+            new() { Expiration = TimeSpan.FromMinutes(1) });
 
         title = await Cache.GetOrCreateAsync("turbo:title", async token =>
         {

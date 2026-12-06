@@ -20,9 +20,9 @@ internal static class TurboEndpoints
 
     private static Results<PhysicalFileHttpResult, NotFound> DownloadPreviewTurboFile(IWebHostEnvironment env)
     {
-        var fileInfo = env.ContentRootFileProvider.GetFileInfo(Path.Combine("EnvimixTurboPreview", "Envimix_Turbo@bigbang1112.Title.Pack.Gbx"));
+        var fileInfo = TitlePreviews.GetFile(env, TitlePreviews.EnvimixTurbo);
 
-        if (!fileInfo.Exists || fileInfo.IsDirectory || fileInfo.PhysicalPath is null)
+        if (fileInfo?.PhysicalPath is null)
         {
             return TypedResults.NotFound();
         }

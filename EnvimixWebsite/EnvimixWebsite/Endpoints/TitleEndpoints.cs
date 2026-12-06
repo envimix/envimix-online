@@ -76,18 +76,13 @@ internal static class TitleEndpoints
         string titleId,
         IWebHostEnvironment env)
     {
-        if (!string.Equals(titleId, "Envimix_Turbo@bigbang1112", StringComparison.Ordinal))
+        var fileInfo = TitlePreviews.GetFile(env, titleId);
+        if (fileInfo?.PhysicalPath is null)
         {
             return TypedResults.NotFound();
         }
 
-        var fileInfo = env.ContentRootFileProvider.GetFileInfo(Path.Combine("EnvimixTurboPreview", "Envimix_Turbo@bigbang1112.Title.Pack.Gbx"));
-        if (!fileInfo.Exists || fileInfo.IsDirectory || fileInfo.PhysicalPath is null)
-        {
-            return TypedResults.NotFound();
-        }
-
-        return TypedResults.PhysicalFile(fileInfo.PhysicalPath, "application/octet-stream", fileInfo.Name, lastModified: fileInfo.LastModified, enableRangeProcessing: true);
+        return TypedResults.PhysicalFile(fileInfo.PhysicalPath,"application/octet-stream", fileInfo.Name, lastModified: fileInfo.LastModified, enableRangeProcessing: true);
     }
 
     private static async Task<Results<ContentHttpResult, NotFound>> GetTitleManiaCode(

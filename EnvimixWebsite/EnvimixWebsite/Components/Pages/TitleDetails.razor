@@ -46,14 +46,14 @@
             <p class="title-id">@title.Id</p>
         }
 
-        @if (title.Downloadable || string.Equals(title.Id, "Envimix_Turbo@bigbang1112", StringComparison.Ordinal))
+        @if (title.Downloadable || TitlePreviews.IsSupported(title.Id))
         {
             <div class="title-actions">
                 @if (title.Downloadable)
                 {
                     <ReuButton Href="@GetDownloadUrl(title.Id)" download>Download</ReuButton>
                 }
-                @if (string.Equals(title.Id, "Envimix_Turbo@bigbang1112", StringComparison.Ordinal))
+                @if (TitlePreviews.IsSupported(title.Id))
                 {
                     <ReuButton Href="@GetPreviewDownloadUrl(title.Id)" Disabled="@(!hasPreview)" download>Download preview</ReuButton>
                 }
@@ -158,13 +158,12 @@
         try
         {
             title = await EnvimixService.GetTitleAsync(TitleId);
-            if (string.Equals(title?.Id, "Envimix_Turbo@bigbang1112", StringComparison.Ordinal))
+            if (title is not null && TitlePreviews.IsSupported(title.Id))
             {
-                hasPreview = await Cache.GetOrCreateAsync("turbo:hasPreview", async _ =>
-                {
-                    var fileInfo = Env.ContentRootFileProvider.GetFileInfo(Path.Combine("EnvimixTurboPreview", "Envimix_Turbo@bigbang1112.Title.Pack.Gbx"));
-                    return fileInfo.Exists && !fileInfo.IsDirectory && fileInfo.PhysicalPath is not null;
-                }, new() { Expiration = TimeSpan.FromMinutes(1) });
+                var titleId = title.Id;
+                hasPreview = await Cache.GetOrCreateAsync($"title:{titleId}:hasPreview", _ =>
+                    ValueTask.FromResult(TitlePreviews.GetFile(Env, titleId) is not null),
+                    new() { Expiration = TimeSpan.FromMinutes(1) });
             }
         }
         catch (Exception ex)
