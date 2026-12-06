@@ -40,7 +40,6 @@ public static class EnvimaniaEndpoints
 
         MapSession(group.MapGroup("session"));
 
-        group.MapPost("restore-validations", RestoreValidations).RequireAuthorization(Policies.SuperAdminPolicy);
         group.MapPost("restore-records", RestoreRecords).RequireAuthorization(Policies.SuperAdminPolicy);
 
         group.MapPost("record/remove", RemoveRecord);
@@ -763,35 +762,6 @@ public static class EnvimaniaEndpoints
             validationFailure => TypedResults.BadRequest(validationFailure),
             actionForbidden => TypedResults.Forbid()
         );
-    }
-
-    private static readonly object restoreValidationsLock = new();
-    private static Task? restoreValidationsTask;
-
-    private static Results<Ok, Conflict> RestoreValidations(IServiceScopeFactory serviceScopeFactory, ILoggerFactory loggerFactory)
-    {
-        lock (restoreValidationsLock)
-        {
-            if (restoreValidationsTask is { IsCompleted: false })
-            {
-                return TypedResults.Conflict();
-            }
-
-            restoreValidationsTask = Task.Run(async () =>
-            {
-                try
-                {
-                    await using var scope = serviceScopeFactory.CreateAsyncScope();
-                    await scope.ServiceProvider.GetRequiredService<IEnvimaniaService>().RestoreValidationsAsync(CancellationToken.None);
-                }
-                catch (Exception ex)
-                {
-                    loggerFactory.CreateLogger(typeof(EnvimaniaEndpoints).FullName!).LogError(ex, "Restoring validations failed");
-                }
-            }, CancellationToken.None);
-        }
-
-        return TypedResults.Ok();
     }
 
     private static readonly object restoreRecordsLock = new();
