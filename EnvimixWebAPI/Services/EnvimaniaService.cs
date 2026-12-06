@@ -2287,8 +2287,15 @@ public sealed class EnvimaniaService(
         {
             var mapUid = map.Id;
             var gravity = 0; // TODO should be configurable
+            var titleId = map.TitlePackId;
 
-            logger.LogInformation("Restoring records for map {mapUid}...", mapUid);
+            if (string.IsNullOrEmpty(titleId))
+            {
+                logger.LogWarning("Skipping record restoration for map {mapUid} because it has no title pack", mapUid);
+                continue;
+            }
+
+            logger.LogInformation("Restoring records for map {mapUid} in title {titleId}...", mapUid, titleId);
 
             foreach (var car in envimaniaOptions.Value.Car)
             {
@@ -2325,16 +2332,17 @@ public sealed class EnvimaniaService(
                         .FirstOrDefault()?.DrivenAt;
                     var validation = default(RecordEntity);
 
-                    var scoreContext = car;
-
-                    // default car uses a different score context
                     var isDefaultCar = map.IsDefaultCar(car);
-                    if (isDefaultCar)
-                    {
-                        scoreContext = "";
-                    }
 
-                    var officialLb = await masterServer.GetMapLeaderBoardAsync("Envimix_Turbo@bigbang1112", mapUid, count: 1000, offset: 0, "World", scoreContext, cancellationToken);
+                    var scoreContext = titleId switch
+                    {
+                        // Nadeo Envimix stores every car (including the default one) under "{car}2"
+                        TitleIds.NadeoEnvimix => $"{car}2",
+                        // default car uses a different score context
+                        _ => isDefaultCar ? "" : car,
+                    };
+
+                    var officialLb = await masterServer.GetMapLeaderBoardAsync(titleId, mapUid, count: 1000, offset: 0, "World", scoreContext, cancellationToken);
 
                     var laps = -1;
 

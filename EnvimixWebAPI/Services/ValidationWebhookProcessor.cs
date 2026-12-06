@@ -89,7 +89,7 @@ public sealed class ValidationWebhookProcessor : BackgroundService
 
     public static string GetEnvEmote(MapEntity map) => map.TitlePackId switch
     {
-        DiscordWebhooks.NadeoEnvimixTitleId => map.Collection switch
+        TitleIds.NadeoEnvimix => map.Collection switch
         {
             "Canyon" => "<:Canyon:1325231774284124230>",
             "Valley" => "<:Valley:1325232380721500210>",

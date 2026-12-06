@@ -5,20 +5,17 @@ namespace EnvimixWebAPI.Services;
 /// </summary>
 public static class DiscordWebhooks
 {
-    public const string EnvimixTurboTitleId = "Envimix_Turbo@bigbang1112";
-    public const string NadeoEnvimixTitleId = "Nadeo_Envimix@bigbang1112";
-
     public static string? GetValidationWebhookUrl(this IConfiguration config, string? titleId) => titleId switch
     {
-        EnvimixTurboTitleId => NullIfEmpty(config["DiscordValidationWebhook"]),
-        NadeoEnvimixTitleId => NullIfEmpty(config["DiscordNadeoEnvimixValidationWebhook"]),
+        TitleIds.EnvimixTurbo => NullIfEmpty(config["DiscordValidationWebhook"]),
+        TitleIds.NadeoEnvimix => NullIfEmpty(config["DiscordNadeoEnvimixValidationWebhook"]),
         _ => null,
     };
 
     public static string? GetRecordWebhookUrl(this IConfiguration config, string? titleId) => titleId switch
     {
-        EnvimixTurboTitleId => NullIfEmpty(config["DiscordRecordWebhook"]),
-        NadeoEnvimixTitleId => NullIfEmpty(config["DiscordNadeoEnvimixRecordWebhook"]),
+        TitleIds.EnvimixTurbo => NullIfEmpty(config["DiscordRecordWebhook"]),
+        TitleIds.NadeoEnvimix => NullIfEmpty(config["DiscordNadeoEnvimixRecordWebhook"]),
         _ => null,
     };
 
