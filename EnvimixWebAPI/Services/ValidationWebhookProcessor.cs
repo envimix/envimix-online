@@ -126,7 +126,11 @@ public sealed class ValidationWebhookProcessor : BackgroundService
     public static string GetMapCarLink(MapEntity map, string car)
     {
         var url = $"https://envimix.gbx.tools/maps/{Uri.EscapeDataString(map.Id)}?car={Uri.EscapeDataString(car)}";
-        return $"[**{TextFormatter.Deformat(map.Name)}**.**{car}**](<{url}>)";
+
+        // default car combinations are just the map itself, no .Car suffix
+        return map.IsDefaultCar(car)
+            ? $"[**{TextFormatter.Deformat(map.Name)}**](<{url}>)"
+            : $"[**{TextFormatter.Deformat(map.Name)}**.**{car}**](<{url}>)";
     }
 
     public static string GetUserLink(UserEntity user)
