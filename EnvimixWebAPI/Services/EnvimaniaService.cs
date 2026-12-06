@@ -2509,6 +2509,12 @@ public sealed class EnvimaniaService(
                 catch (Exception ex)
                 {
                     logger.LogError(ex, "Error while restoring records for car {car} on map {mapUid}", car, mapUid);
+
+                    // Discard what this iteration added but did not save, so it doesn't leak into the next iteration's save
+                    foreach (var entry in db.ChangeTracker.Entries().Where(x => x.State == EntityState.Added).ToList())
+                    {
+                        entry.State = EntityState.Detached;
+                    }
                 }
             }
         }

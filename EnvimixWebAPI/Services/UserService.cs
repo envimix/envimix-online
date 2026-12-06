@@ -220,8 +220,9 @@ public sealed class UserService(
 
     public async Task<UserEntity> GetOrCreateFromLeaderboardEntryAsync(LeaderboardItem<TimeInt32> entry, CancellationToken cancellationToken)
     {
-        var userModel = await db.Users
-            .FirstOrDefaultAsync(x => x.Id == entry.Login, cancellationToken);
+        // FindAsync also checks entities tracked by the context (including ones added but not saved yet),
+        // which avoids tracking a second instance of the same user within one long-lived context
+        var userModel = await db.Users.FindAsync([entry.Login], cancellationToken);
 
         if (userModel is not null)
         {
