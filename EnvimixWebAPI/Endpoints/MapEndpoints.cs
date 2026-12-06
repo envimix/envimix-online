@@ -221,7 +221,8 @@ public static class MapEndpoints
                 x.DefaultCarId,
                 x.AuthorLogin,
                 x.AuthorNickname,
-                x.Campaign
+                x.Campaign,
+                DefaultCarEnabled = x.TitlePack == null || x.TitlePack.DefaultCarEnabled
             })
             .FirstOrDefaultAsync(cancellationToken);
 
@@ -290,20 +291,24 @@ public static class MapEndpoints
             })
             .ToDictionaryAsync(x => x.CarId, cancellationToken);
 
+        bool IsDefaultCar(string carId) => !string.IsNullOrWhiteSpace(mapInfo.DefaultCarId)
+            ? carId == mapInfo.DefaultCarId
+            : mapInfo.Collection switch
+            {
+                "Canyon" => carId == "CanyonCar",
+                "Stadium" => carId == "StadiumCar",
+                "Valley" => carId == "ValleyCar",
+                "Lagoon" => carId == "LagoonCar",
+                _ => false
+            };
+
         var cars = carStats
+            // titles with the default car disabled do not showcase its leaderboard
+            .Where(carInfo => mapInfo.DefaultCarEnabled || !IsDefaultCar(carInfo.Id))
             .Select(carInfo =>
             {
                 validators.TryGetValue(carInfo.Id, out var validator);
-                var isDefaultCar = !string.IsNullOrWhiteSpace(mapInfo.DefaultCarId)
-                    ? carInfo.Id == mapInfo.DefaultCarId
-                    : mapInfo.Collection switch
-                    {
-                        "Canyon" => carInfo.Id == "CanyonCar",
-                        "Stadium" => carInfo.Id == "StadiumCar",
-                        "Valley" => carInfo.Id == "ValleyCar",
-                        "Lagoon" => carInfo.Id == "LagoonCar",
-                        _ => false
-                    };
+                var isDefaultCar = IsDefaultCar(carInfo.Id);
 
                 return new MapRecordCarInfo(
                     carInfo.Id,

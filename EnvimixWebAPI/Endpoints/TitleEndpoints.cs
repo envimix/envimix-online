@@ -232,7 +232,7 @@ public static class TitleEndpoints
         var calculationStartTimestamp = Stopwatch.GetTimestamp();
 
         // titles without the default car only have Envimix stats, so skip the default car and global work entirely
-        var hasDefaultCar = TitleIds.HasDefaultCar(titleId);
+        var hasDefaultCar = await titleService.IsDefaultCarEnabledAsync(titleId, cancellationToken);
 
         var playerEnvimixCompleted = new Dictionary<string, int>();
         var playerDefaultCarCompleted = new Dictionary<string, CompletionMedals>();
@@ -625,7 +625,7 @@ public static class TitleEndpoints
         var calculationStartTimestamp = Stopwatch.GetTimestamp();
 
         // titles without the default car only have Envimix stats, so skip the default car and global work entirely
-        var hasDefaultCar = TitleIds.HasDefaultCar(titleId);
+        var hasDefaultCar = await titleService.IsDefaultCarEnabledAsync(titleId, cancellationToken);
 
         var playerEnvimixSkillpoints = new Dictionary<string, int>();
         var playerDefaultCarSkillpoints = new Dictionary<string, int>();
@@ -810,7 +810,7 @@ public static class TitleEndpoints
         var calculationStartTimestamp = Stopwatch.GetTimestamp();
 
         // titles without the default car only have Envimix stats, so skip the default car and global work entirely
-        var hasDefaultCar = TitleIds.HasDefaultCar(titleId);
+        var hasDefaultCar = await titleService.IsDefaultCarEnabledAsync(titleId, cancellationToken);
 
         var playerEnvimixActivityPoints = new Dictionary<string, int>();
         var playerDefaultCarActivityPoints = new Dictionary<string, int>();
@@ -1021,7 +1021,7 @@ public static class TitleEndpoints
         var calculationStartTimestamp = Stopwatch.GetTimestamp();
 
         // titles without the default car only have Envimix stats, so skip the default car and global work entirely
-        var hasDefaultCar = TitleIds.HasDefaultCar(titleId);
+        var hasDefaultCar = await titleService.IsDefaultCarEnabledAsync(titleId, cancellationToken);
 
         var playerEnvimixSkillpoints = new Dictionary<string, int>();
         var playerEnvimixActivityPoints = new Dictionary<string, int>();

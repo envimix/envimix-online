@@ -19,11 +19,6 @@ public static class TitleIds
         _ => DefaultMainCampaignNames,
     };
 
-    /// <summary>
-    /// Whether the title lets players drive the map's default car. Titles without it only have Envimix stats.
-    /// </summary>
-    public static bool HasDefaultCar(string? titleId) => titleId != NadeoEnvimix;
-
     public static bool IsMainCampaign(string? titleId, string? campaignName)
         => campaignName is not null && GetMainCampaignNames(titleId).Contains(campaignName);
 

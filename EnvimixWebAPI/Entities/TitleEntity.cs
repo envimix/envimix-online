@@ -20,5 +20,10 @@ public sealed class TitleEntity
 
     public bool Downloadable { get; set; }
 
+    /// <summary>
+    /// Whether the title lets players drive the map's default car. Titles without it only have Envimix stats and leaderboards.
+    /// </summary>
+    public bool DefaultCarEnabled { get; set; } = true;
+
     public ICollection<CampaignEntity> Campaigns { get; set; } = [];
 }

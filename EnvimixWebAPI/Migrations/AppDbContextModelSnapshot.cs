@@ -611,6 +611,9 @@ namespace EnvimixWebAPI.Migrations
                         .HasMaxLength(64)
                         .HasColumnType("varchar(64)");
 
+                    b.Property<bool>("DefaultCarEnabled")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<string>("DisplayName")
                         .HasMaxLength(255)
                         .HasColumnType("varchar(255)");

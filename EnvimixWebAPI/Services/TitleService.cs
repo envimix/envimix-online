@@ -13,6 +13,7 @@ public interface ITitleService
     Task<TitleReleaseInfo?> GetTitleReleaseInfoAsync(string titleId, ClaimsPrincipal principal, CancellationToken cancellationToken);
     Task<DateTimeOffset?> GetTitleReleaseDateAsync(string titleId, CancellationToken cancellationToken);
     Task<Dictionary<string, DateTimeOffset>> GetCampaignReleaseDatesAsync(string titleId, CancellationToken cancellationToken);
+    Task<bool> IsDefaultCarEnabledAsync(string titleId, CancellationToken cancellationToken);
     Task<bool> SubmitTitleAsync(TitleSubmitRequest request, CancellationToken cancellationToken);
     Task<bool> RegisterTitleAsync(TitleRegistrationRequest request, CancellationToken cancellationToken);
 }
@@ -87,6 +88,18 @@ public sealed class TitleService(AppDbContext db, HybridCache cache, ManiaPlanet
                 .Where(x => x.TitlePackId == titleId && x.Name != "" && x.ReleasedAt.HasValue)
                 .ToDictionaryAsync(x => x.Name, x => x.ReleasedAt!.Value, token);
         }, new() { Expiration = TimeSpan.FromHours(1) }, cancellationToken: cancellationToken);
+    }
+
+    public async Task<bool> IsDefaultCarEnabledAsync(string titleId, CancellationToken cancellationToken)
+    {
+        return await cache.GetOrCreateAsync($"TitleDefaultCarEnabled_{titleId}", async token =>
+        {
+            // unknown titles keep the default car, same as the column default
+            return await db.Titles
+                .Where(x => x.Id == titleId)
+                .Select(x => (bool?)x.DefaultCarEnabled)
+                .FirstOrDefaultAsync(token) ?? true;
+        }, new() { Expiration = TimeSpan.FromMinutes(5) }, cancellationToken: cancellationToken);
     }
 
     public async Task<bool> SubmitTitleAsync(TitleSubmitRequest request, CancellationToken cancellationToken)
