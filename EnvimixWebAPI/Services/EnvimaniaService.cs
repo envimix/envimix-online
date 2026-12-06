@@ -2276,6 +2276,35 @@ public sealed class EnvimaniaService(
                 x => new PlayerRecord(x.Value.Time, x.Value.UserId));
     }
 
+    private async Task<List<LeaderboardItem<TimeInt32>>> GetFullOfficialLeaderboardAsync(string titleId, string mapUid, string scoreContext, CancellationToken cancellationToken)
+    {
+        const int pageSize = 1000;
+        const int maxPages = 100;
+
+        var entries = new List<LeaderboardItem<TimeInt32>>();
+        var seenLogins = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        var offset = 0;
+
+        for (var page = 0; page < maxPages; page++)
+        {
+            var pageEntries = await masterServer.GetMapLeaderBoardAsync(titleId, mapUid, count: pageSize, offset, "World", scoreContext, cancellationToken);
+            offset += pageEntries.Count;
+
+            // stop on an empty page, or if the server ignores the offset and keeps returning the same entries
+            var newEntries = pageEntries.Where(x => seenLogins.Add(x.Login)).ToList();
+
+            if (newEntries.Count == 0)
+            {
+                break;
+            }
+
+            entries.AddRange(newEntries);
+        }
+
+        return entries;
+    }
+
     public async Task RestoreRecordsAsync(CancellationToken cancellationToken)
     {
         var campaignMaps = await db.Maps
@@ -2342,7 +2371,7 @@ public sealed class EnvimaniaService(
                         _ => isDefaultCar ? "" : car,
                     };
 
-                    var officialLb = await masterServer.GetMapLeaderBoardAsync(titleId, mapUid, count: 1000, offset: 0, "World", scoreContext, cancellationToken);
+                    var officialLb = await GetFullOfficialLeaderboardAsync(titleId, mapUid, scoreContext, cancellationToken);
 
                     var laps = -1;
 
@@ -2385,10 +2414,18 @@ public sealed class EnvimaniaService(
                             continue;
                         }
 
-                        var userModel = await userService.GetOrCreateFromLeaderboardEntryAsync(lbEntry, cancellationToken);
-
                         await using var ms = new MemoryStream(await response.Content.ReadAsByteArrayAsync(cancellationToken));
-                        var ghost = await Gbx.ParseNodeAsync<CGameCtnGhost>(ms, cancellationToken: cancellationToken);
+
+                        CGameCtnGhost ghost;
+                        try
+                        {
+                            ghost = await Gbx.ParseNodeAsync<CGameCtnGhost>(ms, cancellationToken: cancellationToken);
+                        }
+                        catch (Exception ex) when (ex is not OperationCanceledException)
+                        {
+                            logger.LogWarning(ex, "Skipping leaderboard entry for {login} on map {mapUid} because its ghost could not be parsed", lbEntry.Login, mapUid);
+                            continue;
+                        }
 
                         if (!ValidateGhost(ghost, out var carName, out laps, out var validationFailure))
                         {
@@ -2397,7 +2434,17 @@ public sealed class EnvimaniaService(
                         }
 
                         ms.Position = 0;
-                        var cleanedGhost = await GbxIpRemover.RemoveSingleIpAsync(ms, cancellationToken);
+                        byte[]? cleanedGhost;
+                        try
+                        {
+                            cleanedGhost = await GbxIpRemover.RemoveSingleIpAsync(ms, cancellationToken);
+                        }
+                        catch (Exception ex) when (ex is not OperationCanceledException)
+                        {
+                            logger.LogWarning(ex, "Skipping leaderboard entry for {login} on map {mapUid} because IPs could not be removed from its ghost", lbEntry.Login, mapUid);
+                            continue;
+                        }
+
                         if (cleanedGhost is null)
                         {
                             logger.LogWarning("Ghost for leaderboard entry {login} on map {mapUid} does not contain exactly one IP", lbEntry.Login, mapUid);
@@ -2411,6 +2458,8 @@ public sealed class EnvimaniaService(
                         }
 
                         // TODO: one more check is not considered: if the user on the official lb is the same as this new record with the same time, should be added
+
+                        var userModel = await userService.GetOrCreateFromLeaderboardEntryAsync(lbEntry, cancellationToken);
 
                         var record = new RecordEntity
                         {
