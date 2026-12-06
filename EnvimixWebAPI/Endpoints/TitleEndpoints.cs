@@ -858,6 +858,8 @@ public static class TitleEndpoints
                 campaignRelease = titleRelease;
             }
 
+            campaignRelease = TitleIds.GetPointsReleaseDate(titleId, validation.CarId, campaignRelease);
+
             foreach (var (time, login) in timeLoginPairs)
             {
                 var wr = timeLoginPairs[0].Time;
@@ -1158,6 +1160,8 @@ public static class TitleEndpoints
             {
                 campaignRelease = titleRelease;
             }
+
+            campaignRelease = TitleIds.GetPointsReleaseDate(titleId, validation.CarId, campaignRelease);
 
             foreach (var (time, login) in timeLoginPairs)
             {

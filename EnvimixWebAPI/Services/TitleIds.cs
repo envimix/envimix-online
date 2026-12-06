@@ -26,4 +26,28 @@ public static class TitleIds
 
     public static bool IsMainCampaign(string? titleId, string? campaignName)
         => campaignName is not null && GetMainCampaignNames(titleId).Contains(campaignName);
+
+    // TrafficCar was added to Nadeo Envimix after the title's release
+    private static readonly DateTimeOffset NadeoEnvimixTrafficCarReleasedAt = new(2026, 12, 11, 17, 0, 0, TimeSpan.Zero);
+
+    /// <summary>
+    /// Release date used for point calculation of a car in a title. Cars added later than the title/campaign use their own release date,
+    /// otherwise <paramref name="campaignRelease"/> (campaign release, falling back to title release) is returned.
+    /// </summary>
+    public static DateTimeOffset? GetPointsReleaseDate(string? titleId, string? carId, DateTimeOffset? campaignRelease)
+    {
+        DateTimeOffset? carRelease = (titleId, carId) switch
+        {
+            (NadeoEnvimix, "TrafficCar") => NadeoEnvimixTrafficCarReleasedAt,
+            _ => null,
+        };
+
+        if (carRelease is null)
+        {
+            return campaignRelease;
+        }
+
+        // a car cannot be driven before its campaign is released either
+        return campaignRelease > carRelease ? campaignRelease : carRelease;
+    }
 }

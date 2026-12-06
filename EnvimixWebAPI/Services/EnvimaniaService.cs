@@ -1796,7 +1796,7 @@ public sealed class EnvimaniaService(
 
         var map = filteredRecords.FirstOrDefault()?.Map;
         var titlePack = map?.TitlePack;
-        var campaignRelease = map?.Campaign?.ReleasedAt ?? titlePack?.ReleasedAt;
+        var campaignRelease = TitleIds.GetPointsReleaseDate(titlePack?.Id ?? map?.TitlePackId, filter.Car, map?.Campaign?.ReleasedAt ?? titlePack?.ReleasedAt);
         var campaignReleaseTimestamp = campaignRelease?.ToUnixTimeSeconds().ToString() ?? "";
 
         return new EnvimaniaRecordsResponse
