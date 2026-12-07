@@ -26,6 +26,18 @@ public static class TitleIds
     private static readonly DateTimeOffset NadeoEnvimixTrafficCarReleasedAt = new(2026, 12, 11, 17, 0, 0, TimeSpan.Zero);
 
     /// <summary>
+    /// Cars that are temporarily left out of the title's stats (completion, skillpoints, activity points...), typically until their release.
+    /// </summary>
+    public static string[] GetStatsExcludedCars(string? titleId) => titleId switch
+    {
+        NadeoEnvimix when DateTimeOffset.UtcNow < NadeoEnvimixTrafficCarReleasedAt => ["TrafficCar"],
+        _ => [],
+    };
+
+    public static bool IsCarExcludedFromStats(string? titleId, string? carId)
+        => carId is not null && GetStatsExcludedCars(titleId).Contains(carId);
+
+    /// <summary>
     /// Release date used for point calculation of a car in a title. Cars added later than the title/campaign use their own release date,
     /// otherwise <paramref name="campaignRelease"/> (campaign release, falling back to title release) is returned.
     /// </summary>

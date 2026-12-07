@@ -2507,7 +2507,10 @@ public sealed class EnvimaniaService(
         using var activity = ActivitySource.StartActivity(nameof(GetTotalCombinationsAsync));
         activity?.SetTag("titleId", titleId);
 
-        return await hybridCache.GetOrCreateAsync($"TotalCombinations_{titleId}", async token =>
+        var excludedCarCount = TitleIds.GetStatsExcludedCars(titleId).Count(envimaniaOptions.Value.Car.Contains);
+
+        // excluded car count is part of the key so that the cached total refreshes once an excluded car is released
+        return await hybridCache.GetOrCreateAsync($"TotalCombinations_{titleId}_{excludedCarCount}", async token =>
         {
             var mainCampaignNames = TitleIds.GetMainCampaignNames(titleId);
 
@@ -2521,7 +2524,7 @@ public sealed class EnvimaniaService(
                 .GroupBy(x => x.Collection)
                 .ToDictionaryAsync(g => g.Key, g => g.Count(), cancellationToken);
 
-            var envimixCarCount = envimaniaOptions.Value.Car.Count - 1;
+            var envimixCarCount = envimaniaOptions.Value.Car.Count - 1 - excludedCarCount;
 
             return new TotalCombinations(EnvimixCount: mapCount * envimixCarCount, DefaultCarCount: mapCount, environmentEnvimixMapCount);
         }, new() { Expiration = TimeSpan.FromDays(1) }, cancellationToken: cancellationToken);

@@ -179,6 +179,11 @@ public static class TitleEndpoints
 
         foreach (var validation in validations)
         {
+            if (TitleIds.IsCarExcludedFromStats(titleId, validation.CarId))
+            {
+                continue;
+            }
+
             var timeLoginPairs = playerRecords[$"{validation.MapId}_{validation.CarId}_{validation.Gravity}_{validation.Laps}"]
                 .OrderBy(x => x.Time) // TODO: somehow put OrderBy as part of original query
                 .ToArray();
@@ -257,7 +262,7 @@ public static class TitleEndpoints
 
         foreach (var validation in validations)
         {
-            if (!hasDefaultCar && validation.IsDefaultCar())
+            if ((!hasDefaultCar && validation.IsDefaultCar()) || TitleIds.IsCarExcludedFromStats(titleId, validation.CarId))
             {
                 continue;
             }
@@ -635,7 +640,7 @@ public static class TitleEndpoints
 
         foreach (var validation in validations)
         {
-            if (!hasDefaultCar && validation.IsDefaultCar())
+            if ((!hasDefaultCar && validation.IsDefaultCar()) || TitleIds.IsCarExcludedFromStats(titleId, validation.CarId))
             {
                 continue;
             }
@@ -821,7 +826,7 @@ public static class TitleEndpoints
 
         foreach (var validation in validations)
         {
-            if (!hasDefaultCar && validation.IsDefaultCar())
+            if ((!hasDefaultCar && validation.IsDefaultCar()) || TitleIds.IsCarExcludedFromStats(titleId, validation.CarId))
             {
                 continue;
             }
@@ -1047,7 +1052,7 @@ public static class TitleEndpoints
 
         foreach (var validation in validations)
         {
-            if (!hasDefaultCar && validation.IsDefaultCar())
+            if ((!hasDefaultCar && validation.IsDefaultCar()) || TitleIds.IsCarExcludedFromStats(titleId, validation.CarId))
             {
                 continue;
             }
