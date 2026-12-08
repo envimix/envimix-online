@@ -87,16 +87,7 @@
                     <div>
                         <dt>Campaign</dt>
                         <dd>
-                            <a href="@TitleUrls.GetCampaign(map.TitlePack.Id, map.Campaign.Name)">
-                                @if (string.IsNullOrEmpty(map.Campaign.Name))
-                                {
-                                    @TitleUrls.MainCampaignName
-                                }
-                                else
-                                {
-                                    <FormattedText Text="@map.Campaign.Name"></FormattedText>
-                                }
-                            </a>
+                            <a href="@TitleUrls.GetCampaign(map.TitlePack.Id, map.Campaign.Name)"><FormattedText Text="@TitleUrls.GetCampaignDisplayName(map.Campaign.Name, map.Campaign.DisplayName)"></FormattedText></a>
                         </dd>
                     </div>
                 }

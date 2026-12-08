@@ -7,6 +7,15 @@ public static class TitleUrls
     /// </summary>
     public const string MainCampaignName = "Main campaign";
 
+    /// <summary>
+    /// Name to show for a campaign: its display name, otherwise its name, otherwise <see cref="MainCampaignName"/>.
+    /// May contain formatting codes.
+    /// </summary>
+    public static string GetCampaignDisplayName(string? campaignName, string? displayName)
+        => !string.IsNullOrWhiteSpace(displayName) ? displayName
+        : !string.IsNullOrEmpty(campaignName) ? campaignName
+        : MainCampaignName;
+
     public static string Get(string titleId)
         => $"/titles/{EscapeTitleId(titleId)}";
 

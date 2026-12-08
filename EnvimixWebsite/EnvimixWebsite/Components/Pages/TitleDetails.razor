@@ -93,16 +93,7 @@
                         {
                             <tr>
                                 <td>
-                                    <a href="@TitleUrls.GetCampaign(title.Id, campaign.Name)">
-                                        @if (string.IsNullOrEmpty(campaign.Name))
-                                        {
-                                            @TitleUrls.MainCampaignName
-                                        }
-                                        else
-                                        {
-                                            <FormattedText Text="@campaign.Name"></FormattedText>
-                                        }
-                                    </a>
+                                    <a href="@TitleUrls.GetCampaign(title.Id, campaign.Name)"><FormattedText Text="@TitleUrls.GetCampaignDisplayName(campaign.Name, campaign.DisplayName)"></FormattedText></a>
                                     @if (campaign.IsUnreleased)
                                     {
                                         <span class="unreleased-badge">Unreleased</span>

@@ -28,6 +28,7 @@ public interface IEnvimixService
     Task<TitleSummaryInfo[]> GetTitlesAsync(CancellationToken cancellationToken = default);
     Task<TitleDetailsInfo?> GetTitleAsync(string titleId, CancellationToken cancellationToken = default);
     Task<TitleCampaignInfo?> GetCampaignAsync(string titleId, string? campaignName, CancellationToken cancellationToken = default);
+    Task SetCampaignDisplayNameAsync(string titleId, string? campaignName, string? displayName, CancellationToken cancellationToken = default);
     Task<MapDetailsInfo?> GetMapAsync(string mapUid, CancellationToken cancellationToken = default);
     Task<MapRecordsPage?> GetMapRecordsAsync(string mapUid, string? car = null, int page = 1, int pageSize = 20, bool showAll = false, bool worldRecordHistory = false, CancellationToken cancellationToken = default);
     Task<GhostDownload?> GetGhostAsync(Guid ghostId, CancellationToken cancellationToken = default);
@@ -166,6 +167,21 @@ public sealed class EnvimixService(
             $"{config["EnvimixApi"]}/players/{Uri.EscapeDataString(login)}/unreleased-access")
         {
             Content = JsonContent.Create(new { Enabled = enabled })
+        };
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accessToken);
+
+        using var response = await httpClient.SendAsync(request, cancellationToken);
+        response.EnsureSuccessStatusCode();
+    }
+
+    public async Task SetCampaignDisplayNameAsync(string titleId, string? campaignName, string? displayName, CancellationToken cancellationToken = default)
+    {
+        var accessToken = await GetAccessTokenAsync();
+        using var request = new HttpRequestMessage(
+            HttpMethod.Post,
+            $"{config["EnvimixApi"]}/titles/{Uri.EscapeDataString(titleId)}/campaigns/display-name")
+        {
+            Content = JsonContent.Create(new { Name = campaignName ?? "", DisplayName = displayName })
         };
         request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accessToken);
 
@@ -608,6 +624,7 @@ public sealed record TitleDetailsInfo(
 /// </summary>
 public sealed record TitleCampaignSummaryInfo(
     string Name,
+    string? DisplayName,
     int MapCount,
     DateTimeOffset? ReleasedAt,
     bool IsUnreleased);
@@ -619,6 +636,7 @@ public sealed record TitleCampaignInfo(
     string TitleId,
     string? TitleDisplayName,
     string Name,
+    string? DisplayName,
     DateTimeOffset? ReleasedAt,
     bool IsUnreleased,
     TitleMapInfo[] Maps);
@@ -695,7 +713,7 @@ public sealed record MapTitleInfo(
 /// <summary>
 /// Campaign of a map. <paramref name="Name"/> is empty for the title's main (unnamed) campaign.
 /// </summary>
-public sealed record MapCampaignInfo(string Name);
+public sealed record MapCampaignInfo(string Name, string? DisplayName = null);
 
 public sealed record MapRecordsPage(
     MapRecordCarInfo[] Cars,

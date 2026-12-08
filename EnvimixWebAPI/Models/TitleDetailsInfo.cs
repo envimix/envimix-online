@@ -19,6 +19,7 @@ public sealed record TitleDetailsInfo(
 /// </summary>
 public sealed record TitleCampaignSummaryInfo(
     string Name,
+    string? DisplayName,
     int MapCount,
     DateTimeOffset? ReleasedAt,
     bool IsUnreleased);
@@ -30,9 +31,15 @@ public sealed record TitleCampaignInfo(
     string TitleId,
     string? TitleDisplayName,
     string Name,
+    string? DisplayName,
     DateTimeOffset? ReleasedAt,
     bool IsUnreleased,
     TitleMapInfo[] Maps);
+
+/// <summary>
+/// <paramref name="Name"/> is empty (or null) for the title's main campaign; an empty <paramref name="DisplayName"/> clears it.
+/// </summary>
+public sealed record SetCampaignDisplayNameRequest(string? Name, string? DisplayName);
 
 public sealed record TitleMapInfo(
     string Uid,

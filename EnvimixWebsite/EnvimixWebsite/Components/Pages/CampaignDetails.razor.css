@@ -1,3 +1,26 @@
+.campaign-name {
+    margin-top: -0.75rem;
+    opacity: 0.7;
+    overflow-wrap: anywhere;
+}
+
+.admin-zone {
+    margin-top: 3rem;
+    margin-bottom: 1.5rem;
+}
+
+.admin-control {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 0.4rem;
+}
+
+.admin-control input {
+    flex: 1 1 16rem;
+    max-width: 32rem;
+}
+
 .campaign-summary {
     display: flex;
     flex-wrap: wrap;

@@ -16,6 +16,8 @@ internal static class TitleEndpoints
         app.MapGet("/titles/{titleId}/maniacode", GetTitleManiaCode);
         app.MapPost("/titles/register", RegisterTitle)
             .RequireAuthorization(Policies.AdminPolicy);
+        app.MapPost("/titles/{titleId}/campaigns/display-name", SetCampaignDisplayName)
+            .RequireAuthorization(Policies.AdminPolicy);
         app.MapGet("/tm2/scripts/download/{titleId}/latest", DownloadLatestTm2Script);
     }
 
@@ -26,6 +28,17 @@ internal static class TitleEndpoints
     {
         await envimixService.RegisterTitleAsync(titleId, cancellationToken);
         return TypedResults.LocalRedirect("/titles");
+    }
+
+    private static async Task<IResult> SetCampaignDisplayName(
+        string titleId,
+        [FromForm] string? campaignName,
+        [FromForm] string? displayName,
+        IEnvimixService envimixService,
+        CancellationToken cancellationToken)
+    {
+        await envimixService.SetCampaignDisplayNameAsync(titleId, campaignName, displayName, cancellationToken);
+        return TypedResults.LocalRedirect(TitleUrls.GetCampaign(titleId, campaignName));
     }
 
     private static async Task<Results<RedirectHttpResult, NotFound>> DownloadLatestTm2Script(

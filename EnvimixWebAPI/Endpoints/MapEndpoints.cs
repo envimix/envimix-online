@@ -617,6 +617,7 @@ public static class MapEndpoints
             {
                 Name = map.Campaign.Name,
                 ReleasedAt = map.Campaign.ReleasedAt?.ToUnixTimeSeconds().ToString() ?? "",
+                DisplayName = map.Campaign.DisplayName ?? "",
             },
             Ratings = ratings,
             UserRatings = userRatings,

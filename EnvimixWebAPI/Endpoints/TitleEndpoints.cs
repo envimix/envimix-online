@@ -1,4 +1,4 @@
-﻿using EnvimixWebAPI.Extensions;
+using EnvimixWebAPI.Extensions;
 using EnvimixWebAPI.Models;
 using EnvimixWebAPI.Services;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -22,6 +22,7 @@ public static class TitleEndpoints
         group.MapGet("{titleId}", GetTitle);
         group.MapGet("{titleId}/campaign", GetCampaign);
         group.MapGet("{titleId}/campaigns/{campaignName}", GetCampaign);
+        group.MapPost("{titleId}/campaigns/display-name", SetCampaignDisplayName);
         group.MapGet("{titleId}/release", GetTitleRelease);
         group.MapGet("{titleId}/stats", GetTitleStats).CacheOutput(x => x.Expire(TimeSpan.FromMinutes(1)).Tag("title-stats"));
         group.MapGet("{titleId}/stats/general", GetGeneralStats).CacheOutput(x => x.Expire(TimeSpan.FromMinutes(1)).Tag("title-stats"));
@@ -81,6 +82,13 @@ public static class TitleEndpoints
             })
             .ToListAsync(cancellationToken);
 
+        var campaignDisplayNames = (await db.Campaigns
+            .Where(x => x.TitlePackId == titleId && x.DisplayName != null && x.DisplayName != "")
+            .Select(x => new { x.Name, x.DisplayName })
+            .ToListAsync(cancellationToken))
+            .DistinctBy(x => x.Name)
+            .ToDictionary(x => x.Name, x => x.DisplayName);
+
         var campaigns = campaignMaps
             .GroupBy(x => x.Campaign)
             .OrderBy(x => x.Key != "")
@@ -89,8 +97,8 @@ public static class TitleEndpoints
             {
                 var releasedAt = x.Max(map => map.ReleasedAt);
                 return x.Key == ""
-                    ? new TitleCampaignSummaryInfo("", x.Count(), releasedAt ?? title.ReleasedAt, IsUnreleased: false)
-                    : new TitleCampaignSummaryInfo(x.Key, x.Count(), releasedAt, IsUnreleased: releasedAt is null || releasedAt > now);
+                    ? new TitleCampaignSummaryInfo("", campaignDisplayNames.GetValueOrDefault(""), x.Count(), releasedAt ?? title.ReleasedAt, IsUnreleased: false)
+                    : new TitleCampaignSummaryInfo(x.Key, campaignDisplayNames.GetValueOrDefault(x.Key), x.Count(), releasedAt, IsUnreleased: releasedAt is null || releasedAt > now);
             })
             .ToArray();
 
@@ -187,9 +195,62 @@ public static class TitleEndpoints
             title.Id,
             title.DisplayName,
             campaign?.Name ?? "",
+            string.IsNullOrEmpty(campaign?.DisplayName) ? null : campaign.DisplayName,
             campaignName == "" ? campaign?.ReleasedAt ?? title.ReleasedAt : campaign?.ReleasedAt,
             IsUnreleased: campaignName != "" && !campaign.IsReleased(now),
             maps));
+    }
+
+    /// <summary>
+    /// Sets (or with an empty value clears) the display name of a title's campaign. Admins only.
+    /// The main campaign (empty name) gets its campaign entity created if it has none yet.
+    /// </summary>
+    private static async Task<Results<Ok, NotFound, ForbidHttpResult, BadRequest<string>>> SetCampaignDisplayName(
+        string titleId,
+        SetCampaignDisplayNameRequest body,
+        AppDbContext db,
+        IEnvimaniaService envimaniaService,
+        ClaimsPrincipal principal,
+        HttpRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!await envimaniaService.HasAdminAccessAsync(principal, EnvimaniaEndpoints.GetBearerToken(request), cancellationToken))
+        {
+            return TypedResults.Forbid();
+        }
+
+        var displayName = string.IsNullOrWhiteSpace(body.DisplayName) ? null : body.DisplayName.Trim();
+
+        if (displayName?.Length > 255)
+        {
+            return TypedResults.BadRequest("Display name can be at most 255 characters long.");
+        }
+
+        var campaignName = body.Name ?? "";
+        var campaigns = await db.Campaigns
+            .Where(x => x.TitlePackId == titleId && x.Name == campaignName)
+            .ToListAsync(cancellationToken);
+
+        if (campaigns.Count == 0)
+        {
+            if (campaignName != "" || !await db.Titles.AnyAsync(x => x.Id == titleId, cancellationToken))
+            {
+                return TypedResults.NotFound();
+            }
+
+            var mainCampaign = new Entities.CampaignEntity { Name = "", TitlePackId = titleId };
+            await db.Campaigns.AddAsync(mainCampaign, cancellationToken);
+            campaigns.Add(mainCampaign);
+        }
+
+        foreach (var campaign in campaigns)
+        {
+            campaign.DisplayName = displayName;
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+
+        return TypedResults.Ok();
     }
 
     private static async Task<Ok> SubmitTitle(

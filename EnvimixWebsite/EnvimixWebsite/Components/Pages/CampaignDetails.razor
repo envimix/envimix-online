@@ -19,7 +19,7 @@
     }
     else if (loadFailed)
     {
-        <h2>@GetCampaignName()</h2>
+        <h2>@TextFormatter.Deformat(GetCampaignName())</h2>
         <p>Unable to load this campaign at this time.</p>
     }
     else if (campaign is null)
@@ -44,19 +44,16 @@
             </a>
         </p>
         <h2>
-            @if (string.IsNullOrEmpty(campaign.Name))
-            {
-                @TitleUrls.MainCampaignName
-            }
-            else
-            {
-                <FormattedText Text="@campaign.Name"></FormattedText>
-            }
+            <FormattedText Text="@TitleUrls.GetCampaignDisplayName(campaign.Name, campaign.DisplayName)"></FormattedText>
             @if (campaign.IsUnreleased)
             {
                 <span class="unreleased-badge">Unreleased</span>
             }
         </h2>
+        @if (!string.IsNullOrWhiteSpace(campaign.DisplayName))
+        {
+            <p class="campaign-name">@(string.IsNullOrEmpty(campaign.Name) ? TitleUrls.MainCampaignName : campaign.Name)</p>
+        }
 
         <dl class="campaign-summary">
             <div><dt>Maps</dt><dd>@campaign.Maps.Length</dd></div>
@@ -97,6 +94,24 @@
                 </tbody>
             </table>
         </div>
+
+        <AuthorizeView Roles="@Roles.Admin">
+            <Authorized>
+                <section class="admin-zone" aria-labelledby="campaign-display-name-heading">
+                    <h3 id="campaign-display-name-heading">Display name</h3>
+                    <form method="post" action="@($"{TitleUrls.Get(campaign.TitleId)}/campaigns/display-name")">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="campaignName" value="@campaign.Name" />
+                        <label for="campaign-display-name">Shown instead of the campaign name, formatting codes allowed. Leave empty to reset.</label>
+                        <div class="admin-control">
+                            <input class="text" id="campaign-display-name" name="displayName" maxlength="255" autocomplete="off"
+                                   value="@campaign.DisplayName" placeholder="@(string.IsNullOrEmpty(campaign.Name) ? TitleUrls.MainCampaignName : campaign.Name)" />
+                            <ReuButton type="submit">Save</ReuButton>
+                        </div>
+                    </form>
+                </section>
+            </Authorized>
+        </AuthorizeView>
     }
 </ReuContainer>
 
@@ -112,7 +127,9 @@
     private bool loadFailed;
 
     private string GetCampaignName()
-        => string.IsNullOrEmpty(CampaignName) ? TitleUrls.MainCampaignName : CampaignName;
+        => campaign is null
+            ? TitleUrls.GetCampaignDisplayName(CampaignName, null)
+            : TitleUrls.GetCampaignDisplayName(campaign.Name, campaign.DisplayName);
 
     private string GetPageTitle()
     {
@@ -122,7 +139,7 @@
 
     private string GetMetadataDescription()
         => campaign is null
-            ? $"View the {GetCampaignName()} campaign of Trackmania title {TitleId} in ENVIMIX."
+            ? $"View the {TextFormatter.Deformat(GetCampaignName())} campaign of Trackmania title {TitleId} in ENVIMIX."
             : $"Browse {campaign.Maps.Length} maps of the {TextFormatter.Deformat(GetCampaignName())} campaign of {TextFormatter.Deformat(campaign.TitleDisplayName ?? campaign.TitleId)} in ENVIMIX.";
 
     protected override async Task OnParametersSetAsync()
