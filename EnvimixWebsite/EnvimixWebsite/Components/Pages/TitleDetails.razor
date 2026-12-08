@@ -72,65 +72,49 @@
             <div><dt>Released</dt><dd><LocalDateTime Value="@title.ReleasedAt" EmptyText="Unknown" /></dd></div>
         </dl>
 
-        <h3>Campaign</h3>
-        @if (title.Maps.Length == 0)
+        <h3>Campaigns</h3>
+        @if (title.Campaigns.Length == 0)
         {
             <p>No campaign maps belong to this title yet.</p>
         }
         else
         {
-            @foreach (var campaign in title.Maps
-                .GroupBy(map => map.Campaign ?? "")
-                .OrderBy(campaign => string.IsNullOrWhiteSpace(campaign.Key) ? 0 : 1)
-                .ThenBy(campaign => campaign.Key))
-            {
-                var showUnlocks = campaign.Any(map => map.UnlockMedalPoints > 0 || map.SecretReward);
-                <section class="campaign">
-                    @if (!string.IsNullOrWhiteSpace(campaign.Key))
-                    {
-                        <h4>
-                            <FormattedText Text="@campaign.Key"></FormattedText>
-                            @if (campaign.Any(map => map.IsCampaignUnreleased))
-                            {
-                                <span class="unreleased-badge">Unreleased</span>
-                            }
-                        </h4>
-                    }
-                    <div class="maps-scroll">
-                        <table class="maps-table">
-                            <thead>
-                                <tr>
-                                    <th scope="col">Map</th>
-                                    <th scope="col">Environment</th>
-                                    @if (showUnlocks)
-                                    {
-                                        <th scope="col">Unlocks at</th>
-                                    }
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @foreach (var map in campaign.OrderBy(map => map.Order is null).ThenBy(map => map.Order))
-                                {
-                                    <tr>
-                                        <td>
-                                            <a class="map-name" href="@GetMapUrl(map.Uid)"><FormattedText Text="@GetMapName(map)"></FormattedText></a>
-                                            @if (!string.IsNullOrWhiteSpace(map.Name))
-                                            {
-                                                <small>@map.Uid</small>
-                                            }
-                                        </td>
-                                        <td class="nowrap">@(string.IsNullOrWhiteSpace(map.Collection) ? "Unknown" : map.Collection)</td>
-                                        @if (showUnlocks)
+            <div class="campaigns-scroll">
+                <table class="campaigns-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Campaign</th>
+                            <th scope="col">Maps</th>
+                            <th scope="col">Released</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var campaign in title.Campaigns)
+                        {
+                            <tr>
+                                <td>
+                                    <a href="@TitleUrls.GetCampaign(title.Id, campaign.Name)">
+                                        @if (string.IsNullOrEmpty(campaign.Name))
                                         {
-                                            <td class="nowrap">@GetUnlockText(map)</td>
+                                            @TitleUrls.MainCampaignName
                                         }
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    </div>
-                </section>
-            }
+                                        else
+                                        {
+                                            <FormattedText Text="@campaign.Name"></FormattedText>
+                                        }
+                                    </a>
+                                    @if (campaign.IsUnreleased)
+                                    {
+                                        <span class="unreleased-badge">Unreleased</span>
+                                    }
+                                </td>
+                                <td>@campaign.MapCount</td>
+                                <td class="nowrap"><LocalDateTime Value="@campaign.ReleasedAt" EmptyText="Unknown" /></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         }
     }
 </ReuContainer>
@@ -178,28 +162,11 @@
         }
     }
 
-    private static string GetMapName(TitleMapInfo map)
-        => string.IsNullOrWhiteSpace(map.Name) ? map.Uid : map.Name;
-
-    private static string GetUnlockText(TitleMapInfo map) => (map.UnlockMedalPoints > 0, map.SecretReward) switch
-    {
-        (true, true) => $"{map.UnlockMedalPoints} medal points + all secrets",
-        (true, false) => $"{map.UnlockMedalPoints} medal points",
-        (false, true) => "All secrets",
-        _ => "Start"
-    };
-
-    private static string GetMapUrl(string mapUid)
-        => $"/maps/{Uri.EscapeDataString(mapUid)}";
-
     private static string GetDownloadUrl(string titleId)
-        => $"/titles/{EscapeTitleId(titleId)}/download";
+        => $"{TitleUrls.Get(titleId)}/download";
 
     private static string GetPreviewDownloadUrl(string titleId)
-        => $"/titles/{EscapeTitleId(titleId)}/download/preview";
-
-    private static string EscapeTitleId(string titleId)
-        => Uri.EscapeDataString(titleId).Replace("%40", "@", StringComparison.OrdinalIgnoreCase);
+        => $"{TitleUrls.Get(titleId)}/download/preview";
 
     private static string FormatVersion(string version)
     {

@@ -20,6 +20,8 @@ public static class TitleEndpoints
         group.MapPost("register", RegisterTitle);
         group.MapGet("", GetTitles).CacheOutput(x => x.Expire(TimeSpan.FromHours(1)).Tag("titles"));
         group.MapGet("{titleId}", GetTitle);
+        group.MapGet("{titleId}/campaign", GetCampaign);
+        group.MapGet("{titleId}/campaigns/{campaignName}", GetCampaign);
         group.MapGet("{titleId}/release", GetTitleRelease);
         group.MapGet("{titleId}/stats", GetTitleStats).CacheOutput(x => x.Expire(TimeSpan.FromMinutes(1)).Tag("title-stats"));
         group.MapGet("{titleId}/stats/general", GetGeneralStats).CacheOutput(x => x.Expire(TimeSpan.FromMinutes(1)).Tag("title-stats"));
@@ -71,25 +73,26 @@ public static class TitleEndpoints
             mapsQuery = mapsQuery.WhereCampaignReleased(now);
         }
 
-        var maps = await mapsQuery
-            .OrderBy(x => x.CampaignId == null)
-            .ThenBy(x => x.Campaign!.Name)
-            .ThenBy(x => x.Order == null)
-            .ThenBy(x => x.Order)
-            .ThenBy(x => x.Name)
-            .Select(x => new TitleMapInfo(
-                x.Id,
-                x.Name,
-                x.Collection,
-                x.Campaign == null ? null : x.Campaign.Name,
-                x.Order,
-                x.DefaultCarId,
-                x.UnlockMedalPoints,
-                x.Campaign != null && x.Campaign.Name != ""
-                    && (x.Campaign.ReleasedAt == null || x.Campaign.ReleasedAt > now),
-                x.HasSecret,
-                x.SecretReward))
-            .ToArrayAsync(cancellationToken);
+        var campaignMaps = await mapsQuery
+            .Select(x => new
+            {
+                Campaign = x.Campaign == null ? "" : x.Campaign.Name,
+                ReleasedAt = x.Campaign == null ? null : x.Campaign.ReleasedAt
+            })
+            .ToListAsync(cancellationToken);
+
+        var campaigns = campaignMaps
+            .GroupBy(x => x.Campaign)
+            .OrderBy(x => x.Key != "")
+            .ThenBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(x =>
+            {
+                var releasedAt = x.Max(map => map.ReleasedAt);
+                return x.Key == ""
+                    ? new TitleCampaignSummaryInfo("", x.Count(), releasedAt ?? title.ReleasedAt, IsUnreleased: false)
+                    : new TitleCampaignSummaryInfo(x.Key, x.Count(), releasedAt, IsUnreleased: releasedAt is null || releasedAt > now);
+            })
+            .ToArray();
 
         var recordCount = await db.Records.CountAsync(x => x.TitleId == titleId && !x.Removed, cancellationToken);
         var playerCount = await db.Records
@@ -105,10 +108,87 @@ public static class TitleEndpoints
             title.Version,
             title.ReleasedAt,
             title.Downloadable,
-            maps.Length,
+            campaignMaps.Count,
             recordCount,
             playerCount,
             sessionCount,
+            campaigns));
+    }
+
+    /// <summary>
+    /// A campaign of a title with its maps. Without <paramref name="campaignName"/> (the <c>{titleId}/campaign</c> route),
+    /// the title's main (unnamed) campaign is returned. Campaign names are only unique within a title.
+    /// </summary>
+    private static async Task<Results<Ok<TitleCampaignInfo>, NotFound>> GetCampaign(
+        string titleId,
+        string? campaignName,
+        AppDbContext db,
+        IEnvimaniaService envimaniaService,
+        ClaimsPrincipal principal,
+        HttpRequest request,
+        CancellationToken cancellationToken)
+    {
+        campaignName ??= "";
+
+        var title = await db.Titles
+            .Where(x => x.Id == titleId)
+            .Select(x => new { x.Id, x.DisplayName, x.ReleasedAt })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (title is null)
+        {
+            return TypedResults.NotFound();
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var campaign = await db.Campaigns
+            .FirstOrDefaultAsync(x => x.TitlePackId == titleId && x.Name == campaignName, cancellationToken);
+
+        if (campaignName != "")
+        {
+            if (campaign is null)
+            {
+                return TypedResults.NotFound();
+            }
+
+            if (!campaign.IsReleased(now)
+                && !await envimaniaService.HasUnreleasedAccessAsync(principal, EnvimaniaEndpoints.GetBearerToken(request), cancellationToken))
+            {
+                return TypedResults.NotFound();
+            }
+        }
+
+        var mapsQuery = db.Maps.Where(x => x.TitlePackId == titleId && x.IsCampaignMap);
+        mapsQuery = campaignName == ""
+            ? mapsQuery.Where(x => x.Campaign == null || x.Campaign.Name == "")
+            : mapsQuery.Where(x => x.CampaignId == campaign!.Id);
+
+        var maps = await mapsQuery
+            .OrderBy(x => x.Order == null)
+            .ThenBy(x => x.Order)
+            .ThenBy(x => x.Name)
+            .Select(x => new TitleMapInfo(
+                x.Id,
+                x.Name,
+                x.Collection,
+                x.Order,
+                x.DefaultCarId,
+                x.UnlockMedalPoints,
+                x.HasSecret,
+                x.SecretReward))
+            .ToArrayAsync(cancellationToken);
+
+        if (maps.Length == 0)
+        {
+            return TypedResults.NotFound();
+        }
+
+        return TypedResults.Ok(new TitleCampaignInfo(
+            title.Id,
+            title.DisplayName,
+            campaign?.Name ?? "",
+            campaignName == "" ? campaign?.ReleasedAt ?? title.ReleasedAt : campaign?.ReleasedAt,
+            IsUnreleased: campaignName != "" && !campaign.IsReleased(now),
             maps));
     }
 

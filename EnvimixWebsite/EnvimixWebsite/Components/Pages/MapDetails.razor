@@ -82,6 +82,24 @@
                         </a>
                     </dd>
                 </div>
+                @if (map.Campaign is not null)
+                {
+                    <div>
+                        <dt>Campaign</dt>
+                        <dd>
+                            <a href="@TitleUrls.GetCampaign(map.TitlePack.Id, map.Campaign.Name)">
+                                @if (string.IsNullOrEmpty(map.Campaign.Name))
+                                {
+                                    @TitleUrls.MainCampaignName
+                                }
+                                else
+                                {
+                                    <FormattedText Text="@map.Campaign.Name"></FormattedText>
+                                }
+                            </a>
+                        </dd>
+                    </div>
+                }
             }
             @if (ShouldShowLaps(map.Laps))
             {

@@ -30,19 +30,11 @@
     margin-block: 1rem;
 }
 
-.maps-scroll {
+.campaigns-scroll {
     max-width: 100%;
     overflow-x: auto;
     overscroll-behavior-inline: contain;
     -webkit-overflow-scrolling: touch;
-}
-
-.campaign {
-    margin-block: 1.25rem 2rem;
-}
-
-.campaign h4 {
-    margin-block: 0 0.5rem;
 }
 
 .unreleased-badge {
@@ -52,21 +44,21 @@
     color: var(--color-red);
 }
 
-.maps-table {
+.campaigns-table {
     width: 100%;
-    min-width: 32rem;
+    min-width: 24rem;
     border-collapse: collapse;
     margin-block: 0.4rem 0;
 }
 
-.maps-table th,
-.maps-table td {
+.campaigns-table th,
+.campaigns-table td {
     padding: 0.55rem 0.7rem;
     border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent);
     text-align: left;
 }
 
-.maps-table th {
+.campaigns-table th {
     font-weight: 600;
     white-space: nowrap;
 }
@@ -75,19 +67,9 @@
     white-space: nowrap;
 }
 
-.map-name,
-.maps-table small {
-    display: block;
-}
-
-.maps-table small {
-    opacity: 0.7;
-    overflow-wrap: anywhere;
-}
-
 @media (max-width: 600px) {
-    .maps-table th,
-    .maps-table td {
+    .campaigns-table th,
+    .campaigns-table td {
         padding-inline: 0.4rem;
     }
 }

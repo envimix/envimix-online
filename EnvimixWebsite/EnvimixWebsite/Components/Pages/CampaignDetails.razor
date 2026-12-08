@@ -1,0 +1,162 @@
+@page "/titles/{TitleId}/campaign"
+@page "/titles/{TitleId}/campaigns/{CampaignName}"
+@using TmEssentials
+@using TmEssentials.Razor
+@inject IEnvimixService EnvimixService
+@inject ILogger<CampaignDetails> Logger
+@attribute [StreamRendering]
+
+<PageTitle>@GetPageTitle()</PageTitle>
+<HeadContent>
+    <MetadataTags Title="@GetPageTitle()"
+                  Description="@GetMetadataDescription()"></MetadataTags>
+</HeadContent>
+
+<ReuContainer>
+    @if (isLoading)
+    {
+        <p>Loading campaign...</p>
+    }
+    else if (loadFailed)
+    {
+        <h2>@GetCampaignName()</h2>
+        <p>Unable to load this campaign at this time.</p>
+    }
+    else if (campaign is null)
+    {
+        <h2>Campaign not found</h2>
+        <p>This campaign does not exist or is not available.</p>
+        <p><a href="@TitleUrls.Get(TitleId)">Back to the title</a></p>
+    }
+    else
+    {
+        <p>
+            <a href="/titles">Titles</a> /
+            <a href="@TitleUrls.Get(campaign.TitleId)">
+                @if (string.IsNullOrWhiteSpace(campaign.TitleDisplayName))
+                {
+                    @campaign.TitleId
+                }
+                else
+                {
+                    <FormattedText Text="@campaign.TitleDisplayName"></FormattedText>
+                }
+            </a>
+        </p>
+        <h2>
+            @if (string.IsNullOrEmpty(campaign.Name))
+            {
+                @TitleUrls.MainCampaignName
+            }
+            else
+            {
+                <FormattedText Text="@campaign.Name"></FormattedText>
+            }
+            @if (campaign.IsUnreleased)
+            {
+                <span class="unreleased-badge">Unreleased</span>
+            }
+        </h2>
+
+        <dl class="campaign-summary">
+            <div><dt>Maps</dt><dd>@campaign.Maps.Length</dd></div>
+            <div><dt>Released</dt><dd><LocalDateTime Value="@campaign.ReleasedAt" EmptyText="Unknown" /></dd></div>
+        </dl>
+
+        var showUnlocks = campaign.Maps.Any(map => map.UnlockMedalPoints > 0 || map.SecretReward);
+        <div class="maps-scroll">
+            <table class="maps-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Map</th>
+                        <th scope="col">Environment</th>
+                        @if (showUnlocks)
+                        {
+                            <th scope="col">Unlocks at</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var map in campaign.Maps)
+                    {
+                        <tr>
+                            <td>
+                                <a class="map-name" href="@GetMapUrl(map.Uid)"><FormattedText Text="@GetMapName(map)"></FormattedText></a>
+                                @if (!string.IsNullOrWhiteSpace(map.Name))
+                                {
+                                    <small>@map.Uid</small>
+                                }
+                            </td>
+                            <td class="nowrap">@(string.IsNullOrWhiteSpace(map.Collection) ? "Unknown" : map.Collection)</td>
+                            @if (showUnlocks)
+                            {
+                                <td class="nowrap">@GetUnlockText(map)</td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</ReuContainer>
+
+@code {
+    [Parameter]
+    public string TitleId { get; set; } = "";
+
+    [Parameter]
+    public string? CampaignName { get; set; }
+
+    private TitleCampaignInfo? campaign;
+    private bool isLoading = true;
+    private bool loadFailed;
+
+    private string GetCampaignName()
+        => string.IsNullOrEmpty(CampaignName) ? TitleUrls.MainCampaignName : CampaignName;
+
+    private string GetPageTitle()
+    {
+        var titleName = TextFormatter.Deformat(campaign?.TitleDisplayName ?? campaign?.TitleId ?? TitleId);
+        return $"{TextFormatter.Deformat(GetCampaignName())} - {titleName} - ENVIMIX campaign";
+    }
+
+    private string GetMetadataDescription()
+        => campaign is null
+            ? $"View the {GetCampaignName()} campaign of Trackmania title {TitleId} in ENVIMIX."
+            : $"Browse {campaign.Maps.Length} maps of the {TextFormatter.Deformat(GetCampaignName())} campaign of {TextFormatter.Deformat(campaign.TitleDisplayName ?? campaign.TitleId)} in ENVIMIX.";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        isLoading = true;
+        loadFailed = false;
+
+        try
+        {
+            campaign = await EnvimixService.GetCampaignAsync(TitleId, CampaignName);
+        }
+        catch (Exception ex)
+        {
+            campaign = null;
+            loadFailed = true;
+            Logger.LogError(ex, "Unable to load campaign {CampaignName} of title {TitleId}", CampaignName, TitleId);
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private static string GetMapName(TitleMapInfo map)
+        => string.IsNullOrWhiteSpace(map.Name) ? map.Uid : map.Name;
+
+    private static string GetUnlockText(TitleMapInfo map) => (map.UnlockMedalPoints > 0, map.SecretReward) switch
+    {
+        (true, true) => $"{map.UnlockMedalPoints} medal points + all secrets",
+        (true, false) => $"{map.UnlockMedalPoints} medal points",
+        (false, true) => "All secrets",
+        _ => "Start"
+    };
+
+    private static string GetMapUrl(string mapUid)
+        => $"/maps/{Uri.EscapeDataString(mapUid)}";
+}

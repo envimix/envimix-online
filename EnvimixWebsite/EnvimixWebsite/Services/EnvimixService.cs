@@ -27,6 +27,7 @@ public interface IEnvimixService
     Task<CarInfo?> GetCarAsync(string carId, CancellationToken cancellationToken = default);
     Task<TitleSummaryInfo[]> GetTitlesAsync(CancellationToken cancellationToken = default);
     Task<TitleDetailsInfo?> GetTitleAsync(string titleId, CancellationToken cancellationToken = default);
+    Task<TitleCampaignInfo?> GetCampaignAsync(string titleId, string? campaignName, CancellationToken cancellationToken = default);
     Task<MapDetailsInfo?> GetMapAsync(string mapUid, CancellationToken cancellationToken = default);
     Task<MapRecordsPage?> GetMapRecordsAsync(string mapUid, string? car = null, int page = 1, int pageSize = 20, bool showAll = false, bool worldRecordHistory = false, CancellationToken cancellationToken = default);
     Task<GhostDownload?> GetGhostAsync(Guid ghostId, CancellationToken cancellationToken = default);
@@ -360,6 +361,17 @@ public sealed class EnvimixService(
         CancellationToken cancellationToken = default)
         => GetDetailAsync<TitleDetailsInfo>($"titles/{Uri.EscapeDataString(titleId)}", cancellationToken, includeAccessToken: true);
 
+    public Task<TitleCampaignInfo?> GetCampaignAsync(
+        string titleId,
+        string? campaignName,
+        CancellationToken cancellationToken = default)
+        => GetDetailAsync<TitleCampaignInfo>(
+            string.IsNullOrEmpty(campaignName)
+                ? $"titles/{Uri.EscapeDataString(titleId)}/campaign"
+                : $"titles/{Uri.EscapeDataString(titleId)}/campaigns/{Uri.EscapeDataString(campaignName)}",
+            cancellationToken,
+            includeAccessToken: true);
+
     public async Task<MapDetailsInfo?> GetMapAsync(
         string mapUid,
         CancellationToken cancellationToken = default)
@@ -589,17 +601,35 @@ public sealed record TitleDetailsInfo(
     int RecordCount,
     int PlayerCount,
     int SessionCount,
+    TitleCampaignSummaryInfo[] Campaigns);
+
+/// <summary>
+/// A campaign of a title. <paramref name="Name"/> is empty for the title's main (unnamed) campaign.
+/// </summary>
+public sealed record TitleCampaignSummaryInfo(
+    string Name,
+    int MapCount,
+    DateTimeOffset? ReleasedAt,
+    bool IsUnreleased);
+
+/// <summary>
+/// A campaign of a title with its maps. <paramref name="Name"/> is empty for the title's main (unnamed) campaign.
+/// </summary>
+public sealed record TitleCampaignInfo(
+    string TitleId,
+    string? TitleDisplayName,
+    string Name,
+    DateTimeOffset? ReleasedAt,
+    bool IsUnreleased,
     TitleMapInfo[] Maps);
 
 public sealed record TitleMapInfo(
     string Uid,
     string Name,
     string Collection,
-    string? Campaign,
     int? Order,
     string? DefaultCar,
     int? UnlockMedalPoints,
-    bool IsCampaignUnreleased = false,
     bool HasSecret = false,
     bool SecretReward = false);
 
@@ -655,11 +685,17 @@ public sealed record MapDetailsInfo(
     MapTitleInfo? TitlePack,
     int? UnlockMedalPoints = null,
     bool HasSecret = false,
-    bool SecretReward = false);
+    bool SecretReward = false,
+    MapCampaignInfo? Campaign = null);
 
 public sealed record MapTitleInfo(
     string Id,
     string? DisplayName);
+
+/// <summary>
+/// Campaign of a map. <paramref name="Name"/> is empty for the title's main (unnamed) campaign.
+/// </summary>
+public sealed record MapCampaignInfo(string Name);
 
 public sealed record MapRecordsPage(
     MapRecordCarInfo[] Cars,
