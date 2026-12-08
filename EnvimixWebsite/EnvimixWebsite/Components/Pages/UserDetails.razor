@@ -37,7 +37,7 @@
         <dl class="detail-summary">
             <div>
                 <dt>Zone</dt>
-                <dd>@(string.IsNullOrWhiteSpace(user.Zone) ? "Unknown" : user.Zone)</dd>
+                <dd>@(string.IsNullOrWhiteSpace(user.Zone) ? "Unknown" : FormatZone(user.Zone))</dd>
             </div>
             <div>
                 <dt>Records</dt>
@@ -214,6 +214,9 @@
 
     private static string GetUserName(PlayerInfo value)
         => string.IsNullOrWhiteSpace(value.Nickname) ? value.Login : value.Nickname;
+
+    private static string FormatZone(string zone)
+        => zone.Replace("|", " → ");
 
     private static string GetMapName(RecordInfo record)
         => string.IsNullOrWhiteSpace(record.MapName) ? record.MapUid : record.MapName;
