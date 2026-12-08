@@ -566,7 +566,10 @@ public sealed record PlayerInfo(
     string? Zone,
     int RecordCount,
     RecordInfo[] RecentRecords,
-    bool? CanAccessUnreleased = null);
+    bool? CanAccessUnreleased = null,
+    CampaignMedalPoints? OpreaxMedalPoints = null);
+
+public sealed record CampaignMedalPoints(int Points, int MaxPoints);
 
 public sealed record CarInfo(
     string Id,

@@ -5,6 +5,11 @@ public static class TitleIds
     public const string EnvimixTurbo = "Envimix_Turbo@bigbang1112";
     public const string NadeoEnvimix = "Nadeo_Envimix@bigbang1112";
 
+    /// <summary>
+    /// Envimix Turbo campaign played on the World of Opreax map, unlocked progressively by medal points.
+    /// </summary>
+    public const string OpreaxCampaignName = "Opreax";
+
     private static readonly string[] DefaultMainCampaignNames = [""];
 
     // Nadeo Envimix has one campaign per environment; Platform is not part of the main completion

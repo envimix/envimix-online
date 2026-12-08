@@ -43,6 +43,13 @@
                 <dt>Records</dt>
                 <dd>@user.RecordCount</dd>
             </div>
+            @if (user.OpreaxMedalPoints is { } opreaxMedalPoints)
+            {
+                <div>
+                    <dt>World of Opreax medal points</dt>
+                    <dd>@opreaxMedalPoints.Points / @opreaxMedalPoints.MaxPoints</dd>
+                </div>
+            }
         </dl>
 
         <h3>Recent records</h3>

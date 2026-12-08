@@ -1,3 +1,4 @@
+using EnvimixWebAPI.Extensions;
 using EnvimixWebAPI.Models;
 using EnvimixWebAPI.Services;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -19,6 +20,7 @@ public static class PlayerEndpoints
         string login,
         AppDbContext db,
         IEnvimaniaService envimaniaService,
+        IMapService mapService,
         ClaimsPrincipal principal,
         HttpRequest request,
         CancellationToken cancellationToken)
@@ -46,13 +48,46 @@ public static class PlayerEndpoints
 
         var records = await RecordEndpoints.GetRecent(
             db.Records.Where(x => x.UserId == login), cancellationToken);
+        var opreaxMedalPoints = await GetOpreaxMedalPointsAsync(login, db, mapService, isAdmin, cancellationToken);
+
         return TypedResults.Ok(new PlayerInfo(
             player.Login,
             player.Nickname,
             player.Zone,
             player.RecordCount,
             records,
-            isAdmin ? player.CanAccessUnreleased : null));
+            isAdmin ? player.CanAccessUnreleased : null,
+            opreaxMedalPoints));
+    }
+
+    /// <summary>
+    /// Medal points earned on the World of Opreax map. Null while the campaign does not exist or is unreleased (unless admin).
+    /// </summary>
+    private static async Task<CampaignMedalPoints?> GetOpreaxMedalPointsAsync(
+        string login,
+        AppDbContext db,
+        IMapService mapService,
+        bool isAdmin,
+        CancellationToken cancellationToken)
+    {
+        var campaign = await db.Campaigns
+            .FirstOrDefaultAsync(x => x.TitlePackId == TitleIds.EnvimixTurbo && x.Name == TitleIds.OpreaxCampaignName, cancellationToken);
+
+        if (campaign is null || (!isAdmin && !campaign.IsReleased(DateTimeOffset.UtcNow)))
+        {
+            return null;
+        }
+
+        var mapCount = await db.Maps.CountAsync(x => x.CampaignId == campaign.Id && x.IsCampaignMap, cancellationToken);
+
+        if (mapCount == 0)
+        {
+            return null;
+        }
+
+        var points = await mapService.GetCampaignMedalPointsAsync(campaign.Id, login, cancellationToken);
+
+        return new CampaignMedalPoints(points, mapCount * 5);
     }
 
     private static async Task<Results<Ok, NotFound, ForbidHttpResult>> SetUnreleasedAccess(
