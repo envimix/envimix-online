@@ -28,6 +28,12 @@ public static class TitleUrls
             ? $"{Get(titleId)}/campaign"
             : $"{Get(titleId)}/campaigns/{Uri.EscapeDataString(campaignName)}";
 
+    public static string GetValidationsCsv(string titleId)
+        => $"{Get(titleId)}/validations.csv";
+
+    public static string GetCampaignValidationsCsv(string titleId, string? campaignName)
+        => $"{GetCampaign(titleId, campaignName)}/validations.csv";
+
     private static string EscapeTitleId(string titleId)
         => Uri.EscapeDataString(titleId).Replace("%40", "@", StringComparison.OrdinalIgnoreCase);
 }

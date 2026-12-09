@@ -46,19 +46,20 @@
             <p class="title-id">@title.Id</p>
         }
 
-        @if (title.Downloadable || TitlePreviews.IsSupported(title.Id))
-        {
-            <div class="title-actions">
-                @if (title.Downloadable)
-                {
-                    <ReuButton Href="@GetDownloadUrl(title.Id)" download>Download</ReuButton>
-                }
-                @if (TitlePreviews.IsSupported(title.Id))
-                {
-                    <ReuButton Href="@GetPreviewDownloadUrl(title.Id)" Disabled="@(!hasPreview)" download>Download preview</ReuButton>
-                }
-            </div>
-        }
+        <div class="title-actions">
+            @if (title.Downloadable)
+            {
+                <ReuButton Href="@GetDownloadUrl(title.Id)" download>Download</ReuButton>
+            }
+            @if (TitlePreviews.IsSupported(title.Id))
+            {
+                <ReuButton Href="@GetPreviewDownloadUrl(title.Id)" Disabled="@(!hasPreview)" download>Download preview</ReuButton>
+            }
+            @if (title.MapCount > 0)
+            {
+                <ReuButton Href="@TitleUrls.GetValidationsCsv(title.Id)" download>Export validations to CSV</ReuButton>
+            }
+        </div>
 
         <dl class="title-summary">
             <div><dt>Maps</dt><dd>@title.MapCount</dd></div>

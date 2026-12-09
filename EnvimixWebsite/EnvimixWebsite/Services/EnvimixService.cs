@@ -29,11 +29,13 @@ public interface IEnvimixService
     Task<TitleDetailsInfo?> GetTitleAsync(string titleId, CancellationToken cancellationToken = default);
     Task<TitleCampaignInfo?> GetCampaignAsync(string titleId, string? campaignName, CancellationToken cancellationToken = default);
     Task SetCampaignDisplayNameAsync(string titleId, string? campaignName, string? displayName, CancellationToken cancellationToken = default);
+    Task<FileDownload?> GetTitleValidationsCsvAsync(string titleId, CancellationToken cancellationToken = default);
+    Task<FileDownload?> GetCampaignValidationsCsvAsync(string titleId, string? campaignName, CancellationToken cancellationToken = default);
     Task<MapDetailsInfo?> GetMapAsync(string mapUid, CancellationToken cancellationToken = default);
     Task<MapRecordsPage?> GetMapRecordsAsync(string mapUid, string? car = null, int page = 1, int pageSize = 20, bool showAll = false, bool worldRecordHistory = false, CancellationToken cancellationToken = default);
-    Task<GhostDownload?> GetGhostAsync(Guid ghostId, CancellationToken cancellationToken = default);
+    Task<FileDownload?> GetGhostAsync(Guid ghostId, CancellationToken cancellationToken = default);
     string GetGhostDownloadUrl(Guid ghostId);
-    Task<GhostDownload?> GetReplayAsync(Guid replayId, CancellationToken cancellationToken = default);
+    Task<FileDownload?> GetReplayAsync(Guid replayId, CancellationToken cancellationToken = default);
     string GetReplayDownloadUrl(Guid replayId);
     string GetReplayViewUrl(Guid replayId);
 }
@@ -431,31 +433,54 @@ public sealed class EnvimixService(
             includeAccessToken: true);
     }
 
-    public async Task<GhostDownload?> GetGhostAsync(Guid ghostId, CancellationToken cancellationToken = default)
-    {
-        using var response = await httpClient.GetAsync(
-            $"{config["EnvimixApi"]}/ghosts/{ghostId}/download",
-            cancellationToken);
-        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
-        {
-            return null;
-        }
-
-        response.EnsureSuccessStatusCode();
-    var contentDisposition = response.Content.Headers.ContentDisposition;
-    var fileName = contentDisposition?.FileNameStar ?? contentDisposition?.FileName?.Trim('"') ?? $"{ghostId}.Ghost.Gbx";
-    var data = await response.Content.ReadAsByteArrayAsync(cancellationToken);
-    return new GhostDownload(data, fileName);
-    }
+    public Task<FileDownload?> GetGhostAsync(Guid ghostId, CancellationToken cancellationToken = default)
+        => GetFileAsync($"ghosts/{ghostId}/download", $"{ghostId}.Ghost.Gbx", cancellationToken);
 
     public string GetGhostDownloadUrl(Guid ghostId)
         => $"/ghosts/{ghostId}/download";
 
-    public async Task<GhostDownload?> GetReplayAsync(Guid replayId, CancellationToken cancellationToken = default)
+    public Task<FileDownload?> GetReplayAsync(Guid replayId, CancellationToken cancellationToken = default)
+        => GetFileAsync($"replays/{replayId}/download", $"{replayId}.Replay.Gbx", cancellationToken);
+
+    public string GetReplayDownloadUrl(Guid replayId)
+        => $"/replays/{replayId}/download";
+
+    public string GetReplayViewUrl(Guid replayId)
+        => $"/replays/{replayId}/view";
+
+    public Task<FileDownload?> GetTitleValidationsCsvAsync(string titleId, CancellationToken cancellationToken = default)
+        => GetFileAsync(
+            $"titles/{Uri.EscapeDataString(titleId)}/validations/csv",
+            "validations.csv",
+            cancellationToken,
+            includeAccessToken: true);
+
+    public Task<FileDownload?> GetCampaignValidationsCsvAsync(string titleId, string? campaignName, CancellationToken cancellationToken = default)
+        => GetFileAsync(
+            string.IsNullOrEmpty(campaignName)
+                ? $"titles/{Uri.EscapeDataString(titleId)}/campaign/validations/csv"
+                : $"titles/{Uri.EscapeDataString(titleId)}/campaigns/{Uri.EscapeDataString(campaignName)}/validations/csv",
+            "validations.csv",
+            cancellationToken,
+            includeAccessToken: true);
+
+    private async Task<FileDownload?> GetFileAsync(
+        string path,
+        string defaultFileName,
+        CancellationToken cancellationToken,
+        bool includeAccessToken = false)
     {
-        using var response = await httpClient.GetAsync(
-            $"{config["EnvimixApi"]}/replays/{replayId}/download",
-            cancellationToken);
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"{config["EnvimixApi"]}/{path}");
+        if (includeAccessToken)
+        {
+            var accessToken = await GetAccessTokenAsync(required: false);
+            if (!string.IsNullOrEmpty(accessToken))
+            {
+                request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accessToken);
+            }
+        }
+
+        using var response = await httpClient.SendAsync(request, cancellationToken);
         if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
         {
             return null;
@@ -463,16 +488,10 @@ public sealed class EnvimixService(
 
         response.EnsureSuccessStatusCode();
         var contentDisposition = response.Content.Headers.ContentDisposition;
-        var fileName = contentDisposition?.FileNameStar ?? contentDisposition?.FileName?.Trim('"') ?? $"{replayId}.Replay.Gbx";
+        var fileName = contentDisposition?.FileNameStar ?? contentDisposition?.FileName?.Trim('"') ?? defaultFileName;
         var data = await response.Content.ReadAsByteArrayAsync(cancellationToken);
-        return new GhostDownload(data, fileName);
+        return new FileDownload(data, fileName);
     }
-
-    public string GetReplayDownloadUrl(Guid replayId)
-        => $"/replays/{replayId}/download";
-
-    public string GetReplayViewUrl(Guid replayId)
-        => $"/replays/{replayId}/view";
 
     private async Task<T?> GetDetailAsync<T>(
         string path,
@@ -522,7 +541,7 @@ public sealed record EnvimaniaServerSummary(
     bool IsHidden,
     bool IsBanned);
 
-public sealed record GhostDownload(byte[] Data, string FileName);
+public sealed record FileDownload(byte[] Data, string FileName);
 
 public sealed record EnvimaniaServerInfo(
     string ServerLogin,

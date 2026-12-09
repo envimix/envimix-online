@@ -1,12 +1,16 @@
 using EnvimixWebAPI.Extensions;
 using EnvimixWebAPI.Models;
+using EnvimixWebAPI.Options;
 using EnvimixWebAPI.Services;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
+using Microsoft.Extensions.Options;
 using System.Diagnostics;
 using System.Security.Claims;
+using System.Text;
+using TmEssentials;
 
 namespace EnvimixWebAPI.Endpoints;
 
@@ -22,6 +26,9 @@ public static class TitleEndpoints
         group.MapGet("{titleId}", GetTitle);
         group.MapGet("{titleId}/campaign", GetCampaign);
         group.MapGet("{titleId}/campaigns/{campaignName}", GetCampaign);
+        group.MapGet("{titleId}/validations/csv", GetTitleValidationsCsv);
+        group.MapGet("{titleId}/campaign/validations/csv", GetCampaignValidationsCsv);
+        group.MapGet("{titleId}/campaigns/{campaignName}/validations/csv", GetCampaignValidationsCsv);
         group.MapPost("{titleId}/campaigns/display-name", SetCampaignDisplayName);
         group.MapGet("{titleId}/release", GetTitleRelease);
         group.MapGet("{titleId}/stats", GetTitleStats).CacheOutput(x => x.Expire(TimeSpan.FromMinutes(1)).Tag("title-stats"));
@@ -213,6 +220,207 @@ public static class TitleEndpoints
             IsUnreleased: campaignName != "" && !campaign.IsReleased(now),
             maps));
     }
+
+    /// <summary>
+    /// Validators of the title's released campaign maps (unreleased ones too with unreleased access) as CSV:
+    /// a row per map, a column per car, cells as "nickname (login)".
+    /// </summary>
+    private static async Task<Results<FileContentHttpResult, NotFound>> GetTitleValidationsCsv(
+        string titleId,
+        AppDbContext db,
+        IEnvimaniaService envimaniaService,
+        ITitleService titleService,
+        IOptions<EnvimaniaOptions> envimaniaOptions,
+        HybridCache cache,
+        ClaimsPrincipal principal,
+        HttpRequest request,
+        CancellationToken cancellationToken)
+    {
+        var export = await GetValidationsExportAsync(titleId, db, cache, cancellationToken);
+        var now = DateTimeOffset.UtcNow;
+        var hasUnreleasedAccess = export.Maps.All(x => x.IsReleased(now))
+            || await envimaniaService.HasUnreleasedAccessAsync(principal, EnvimaniaEndpoints.GetBearerToken(request), cancellationToken);
+        var maps = export.Maps.Where(x => hasUnreleasedAccess || x.IsReleased(now)).ToArray();
+
+        if (maps.Length == 0)
+        {
+            return TypedResults.NotFound();
+        }
+
+        var defaultCarEnabled = await titleService.IsDefaultCarEnabledAsync(titleId, cancellationToken);
+        return CreateValidationsCsvResult(maps, envimaniaOptions.Value.Car, defaultCarEnabled, $"{titleId} validations");
+    }
+
+    /// <summary>
+    /// Like <see cref="GetTitleValidationsCsv"/>, for one campaign. Without <paramref name="campaignName"/>, the title's main campaign.
+    /// </summary>
+    private static async Task<Results<FileContentHttpResult, NotFound>> GetCampaignValidationsCsv(
+        string titleId,
+        string? campaignName,
+        AppDbContext db,
+        IEnvimaniaService envimaniaService,
+        ITitleService titleService,
+        IOptions<EnvimaniaOptions> envimaniaOptions,
+        HybridCache cache,
+        ClaimsPrincipal principal,
+        HttpRequest request,
+        CancellationToken cancellationToken)
+    {
+        campaignName ??= "";
+
+        var export = await GetValidationsExportAsync(titleId, db, cache, cancellationToken);
+        var maps = export.Maps.Where(x => x.CampaignName == campaignName).ToArray();
+
+        if (maps.Length == 0)
+        {
+            return TypedResults.NotFound();
+        }
+
+        if (!maps[0].IsReleased(DateTimeOffset.UtcNow)
+            && !await envimaniaService.HasUnreleasedAccessAsync(principal, EnvimaniaEndpoints.GetBearerToken(request), cancellationToken))
+        {
+            return TypedResults.NotFound();
+        }
+
+        var defaultCarEnabled = await titleService.IsDefaultCarEnabledAsync(titleId, cancellationToken);
+        var fileName = campaignName == "" ? $"{titleId} validations" : $"{titleId} {campaignName} validations";
+        return CreateValidationsCsvResult(maps, envimaniaOptions.Value.Car, defaultCarEnabled, fileName);
+    }
+
+    private static async Task<ValidationsExport> GetValidationsExportAsync(
+        string titleId,
+        AppDbContext db,
+        HybridCache cache,
+        CancellationToken cancellationToken)
+    {
+        return await cache.GetOrCreateAsync(CacheHelper.GetValidationsExportKey(titleId), async token =>
+        {
+            var maps = await db.Maps
+                .Where(x => x.TitlePackId == titleId && x.IsCampaignMap)
+                .Select(x => new
+                {
+                    x.Id,
+                    x.Name,
+                    x.Order,
+                    x.Collection,
+                    x.DefaultCarId,
+                    x.AuthorLogin,
+                    x.AuthorNickname,
+                    CampaignName = x.Campaign == null ? "" : x.Campaign.Name,
+                    CampaignOrder = x.Campaign == null ? null : x.Campaign.Order,
+                    CampaignReleasedAt = x.Campaign == null ? null : x.Campaign.ReleasedAt
+                })
+                .ToListAsync(token);
+
+            // same validator as on the map page: the first finish with the map's lap count on normal gravity
+            var validators = (await db.Records
+                .Where(x => x.Map.TitlePackId == titleId
+                    && x.Map.IsCampaignMap
+                    && x.Map.Laps > 0
+                    && x.Laps == x.Map.Laps
+                    && x.Gravity == 0
+                    && !x.Removed)
+                .GroupBy(x => new { x.MapId, x.CarId })
+                .Select(g => g
+                    .OrderBy(x => x.DrivenAt)
+                    .ThenBy(x => x.Id)
+                    .Select(x => new { x.MapId, x.CarId, Login = x.UserId, x.User.Nickname })
+                    .First())
+                .AsNoTracking()
+                .ToListAsync(token))
+                .ToLookup(x => x.MapId);
+
+            // campaigns in title order (main campaign first among unordered ones), then maps in campaign order
+            var exportMaps = maps
+                .OrderBy(x => x.CampaignOrder is null)
+                .ThenBy(x => x.CampaignOrder)
+                .ThenBy(x => x.CampaignName != "")
+                .ThenBy(x => x.CampaignName, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(x => x.Order is null)
+                .ThenBy(x => x.Order)
+                .ThenBy(x => x.Name)
+                .Select(map =>
+                {
+                    var defaultCarId = Entities.MapEntity.GetDefaultCarId(map.DefaultCarId, map.Collection);
+                    var mapValidators = validators[map.Id].ToDictionary(x => x.CarId, x => FormatValidator(x.Nickname, x.Login));
+
+                    // the author validates the default car
+                    if (defaultCarId is not null && !string.IsNullOrWhiteSpace(map.AuthorLogin))
+                    {
+                        mapValidators[defaultCarId] = FormatValidator(map.AuthorNickname, map.AuthorLogin);
+                    }
+
+                    return new ValidationsExportMap(
+                        map.Id,
+                        string.IsNullOrWhiteSpace(map.Name) ? map.Id : TextFormatter.Deformat(map.Name),
+                        map.CampaignName,
+                        map.CampaignReleasedAt,
+                        defaultCarId,
+                        mapValidators);
+                })
+                .ToArray();
+
+            return new ValidationsExport(exportMaps);
+        }, new() { Expiration = TimeSpan.FromDays(1) }, tags: [CacheHelper.GetValidationsTag(titleId)], cancellationToken: cancellationToken);
+    }
+
+    private static string FormatValidator(string? nickname, string login)
+    {
+        var name = string.IsNullOrWhiteSpace(nickname) ? "" : TextFormatter.Deformat(nickname).Trim();
+        return name == "" ? login : $"{name} ({login})";
+    }
+
+    private static FileContentHttpResult CreateValidationsCsvResult(
+        IReadOnlyCollection<ValidationsExportMap> maps,
+        IEnumerable<string> configuredCars,
+        bool defaultCarEnabled,
+        string fileName)
+    {
+        // every configured car gets a column, so missing validations show up as empty cells
+        var cars = configuredCars
+            .Concat(maps.SelectMany(x => x.Validators.Keys))
+            .Distinct()
+            .OrderBy(CarOrder.GetIndex)
+            .ThenBy(x => x, StringComparer.Ordinal)
+            .ToArray();
+
+        var csv = new StringBuilder();
+        AppendCsvRow(csv, ["Map", .. cars]);
+
+        foreach (var map in maps)
+        {
+            // titles with the default car disabled do not showcase its validation, same as on the map page
+            AppendCsvRow(csv, [map.Name, .. cars.Select(car => defaultCarEnabled || car != map.DefaultCarId
+                ? map.Validators.GetValueOrDefault(car) ?? ""
+                : "")]);
+        }
+
+        // BOM so that spreadsheet apps read nicknames as UTF-8
+        byte[] data = [.. Encoding.UTF8.Preamble, .. Encoding.UTF8.GetBytes(csv.ToString())];
+        return TypedResults.File(data, "text/csv; charset=utf-8", $"{ToFileName(fileName)}.csv");
+    }
+
+    private static void AppendCsvRow(StringBuilder csv, IEnumerable<string> values)
+    {
+        csv.AppendJoin(',', values.Select(EscapeCsvValue));
+        csv.Append("\r\n");
+    }
+
+    private static string EscapeCsvValue(string value)
+    {
+        // nicknames are player-controlled, so keep spreadsheet apps from evaluating them as formulas
+        if (value.Length > 0 && value[0] is '=' or '+' or '-' or '@' or '\t' or '\r')
+        {
+            value = "'" + value;
+        }
+
+        return value.AsSpan().IndexOfAny(",\"\r\n") >= 0
+            ? $"\"{value.Replace("\"", "\"\"")}\""
+            : value;
+    }
+
+    private static string ToFileName(string value)
+        => string.Concat(value.Select(c => char.IsLetterOrDigit(c) || c is '@' or '-' or '.' ? c : '_'));
 
     /// <summary>
     /// Sets (or with an empty value clears) the display name of a title's campaign. Admins only.

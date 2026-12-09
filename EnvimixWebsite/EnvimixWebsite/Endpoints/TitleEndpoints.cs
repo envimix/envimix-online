@@ -14,6 +14,9 @@ internal static class TitleEndpoints
         app.MapGet("/titles/{titleId}/download", DownloadTitleFile);
         app.MapGet("/titles/{titleId}/download/preview", DownloadTitlePreviewFile);
         app.MapGet("/titles/{titleId}/maniacode", GetTitleManiaCode);
+        app.MapGet("/titles/{titleId}/validations.csv", DownloadTitleValidations);
+        app.MapGet("/titles/{titleId}/campaign/validations.csv", DownloadCampaignValidations);
+        app.MapGet("/titles/{titleId}/campaigns/{campaignName}/validations.csv", DownloadCampaignValidations);
         app.MapPost("/titles/register", RegisterTitle)
             .RequireAuthorization(Policies.AdminPolicy);
         app.MapPost("/titles/{titleId}/campaigns/display-name", SetCampaignDisplayName)
@@ -39,6 +42,29 @@ internal static class TitleEndpoints
     {
         await envimixService.SetCampaignDisplayNameAsync(titleId, campaignName, displayName, cancellationToken);
         return TypedResults.LocalRedirect(TitleUrls.GetCampaign(titleId, campaignName));
+    }
+
+    private static async Task<Results<FileContentHttpResult, NotFound>> DownloadTitleValidations(
+        string titleId,
+        IEnvimixService envimixService,
+        CancellationToken cancellationToken)
+    {
+        var download = await envimixService.GetTitleValidationsCsvAsync(titleId, cancellationToken);
+        return download is null
+            ? TypedResults.NotFound()
+            : TypedResults.File(download.Data, "text/csv; charset=utf-8", download.FileName);
+    }
+
+    private static async Task<Results<FileContentHttpResult, NotFound>> DownloadCampaignValidations(
+        string titleId,
+        string? campaignName,
+        IEnvimixService envimixService,
+        CancellationToken cancellationToken)
+    {
+        var download = await envimixService.GetCampaignValidationsCsvAsync(titleId, campaignName, cancellationToken);
+        return download is null
+            ? TypedResults.NotFound()
+            : TypedResults.File(download.Data, "text/csv; charset=utf-8", download.FileName);
     }
 
     private static async Task<Results<RedirectHttpResult, NotFound>> DownloadLatestTm2Script(

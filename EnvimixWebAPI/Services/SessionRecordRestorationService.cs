@@ -208,6 +208,7 @@ public sealed class SessionRecordRestorationService(
             if (session.Map.TitlePackId is string titleId)
             {
                 await hybridCache.RemoveAsync($"PlayerRecordsByTitleId_{titleId}", cancellationToken);
+                await hybridCache.RemoveByTagAsync(CacheHelper.GetValidationsTag(titleId), cancellationToken);
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

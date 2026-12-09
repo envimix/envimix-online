@@ -21,6 +21,13 @@
     max-width: 32rem;
 }
 
+.campaign-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-block: 1rem;
+}
+
 .campaign-summary {
     display: flex;
     flex-wrap: wrap;

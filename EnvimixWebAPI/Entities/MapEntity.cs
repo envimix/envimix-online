@@ -59,16 +59,26 @@ public sealed class MapEntity
     public bool SecretReward { get; set; }
 
     public bool IsDefaultCar(string carId)
+        => GetDefaultCarId(DefaultCarId, Collection) == carId;
+
+    /// <summary>
+    /// The map's own default car if set, otherwise the car of its environment. Null when unknown.
+    /// </summary>
+    public static string? GetDefaultCarId(string? defaultCarId, string collection)
     {
-        if (!string.IsNullOrWhiteSpace(DefaultCarId))
+        if (!string.IsNullOrWhiteSpace(defaultCarId))
         {
-            return DefaultCarId == carId;
+            return defaultCarId;
         }
 
-        return (Collection == "Canyon" && carId == "CanyonCar") ||
-               (Collection == "Stadium" && carId == "StadiumCar") ||
-               (Collection == "Valley" && carId == "ValleyCar") ||
-               (Collection == "Lagoon" && carId == "LagoonCar");
+        return collection switch
+        {
+            "Canyon" => "CanyonCar",
+            "Stadium" => "StadiumCar",
+            "Valley" => "ValleyCar",
+            "Lagoon" => "LagoonCar",
+            _ => null
+        };
     }
 
     // cycle issues when caching

@@ -1216,7 +1216,7 @@ public sealed class EnvimaniaService(
 
                 await validationWebhookChannel.Writer.WriteAsync(new ValidationWebhookDispatch(map, carName, gravity, laps), cancellationToken);
 
-                await hybridCache.RemoveAsync($"ValidationsByTitleId_{map.TitlePackId}", CancellationToken.None);
+                await hybridCache.RemoveByTagAsync(CacheHelper.GetValidationsTag(map.TitlePackId), CancellationToken.None);
             }
             else if (hasDefaultLapCount
                 && (!hasDifferentLapCount || laps == 1)
@@ -1580,7 +1580,7 @@ public sealed class EnvimaniaService(
             {
                 logger.LogInformation("New validation by {user} on map {mapName} with car {carName}: {time}ms", record.User.Id, TextFormatter.Deformat(record.Map.Name), record.Car.Id, record.Time);
 
-                await hybridCache.RemoveAsync($"ValidationsByTitleId_{record.Map.TitlePackId}", CancellationToken.None);
+                await hybridCache.RemoveByTagAsync(CacheHelper.GetValidationsTag(record.Map.TitlePackId), CancellationToken.None);
                 await validationWebhookChannel.Writer.WriteAsync(new ValidationWebhookDispatch(record.Map, record.Car.Id, record.Gravity, record.Laps), cancellationToken);
             }
             else if ((addition.PreviousWorldRecord is null || record.Time < addition.PreviousWorldRecord.Time)
@@ -1942,7 +1942,7 @@ public sealed class EnvimaniaService(
         {
             await outputCache.EvictByTagAsync("title-stats", cancellationToken);
             await hybridCache.RemoveAsync(CacheHelper.GetMapRecordsKey(removeRecordRequest.MapUid, removeRecordRequest.CarId, removeRecordRequest.Gravity, removeRecordRequest.Laps, "World"), cancellationToken);
-            await hybridCache.RemoveAsync($"ValidationsByTitleId_{record.Map.TitlePackId}", CancellationToken.None);
+            await hybridCache.RemoveByTagAsync(CacheHelper.GetValidationsTag(record.Map.TitlePackId), CancellationToken.None);
             await hybridCache.RemoveAsync($"PlayerRecordsByTitleId_{record.Map.TitlePackId}", CancellationToken.None);
         }
 
@@ -2002,7 +2002,7 @@ public sealed class EnvimaniaService(
         {
             await outputCache.EvictByTagAsync("title-stats", cancellationToken);
             await hybridCache.RemoveAsync(CacheHelper.GetMapRecordsKey(revertRecordRequest.MapUid, revertRecordRequest.CarId, revertRecordRequest.Gravity, revertRecordRequest.Laps, "World"), cancellationToken);
-            await hybridCache.RemoveAsync($"ValidationsByTitleId_{record.Map.TitlePackId}", CancellationToken.None);
+            await hybridCache.RemoveByTagAsync(CacheHelper.GetValidationsTag(record.Map.TitlePackId), CancellationToken.None);
             await hybridCache.RemoveAsync($"PlayerRecordsByTitleId_{record.Map.TitlePackId}", CancellationToken.None);
         }
 
@@ -2063,7 +2063,7 @@ public sealed class EnvimaniaService(
 
             foreach (var titlePackId in affected.Select(x => x.TitlePackId).Distinct())
             {
-                await hybridCache.RemoveAsync($"ValidationsByTitleId_{titlePackId}", CancellationToken.None);
+                await hybridCache.RemoveByTagAsync(CacheHelper.GetValidationsTag(titlePackId), CancellationToken.None);
                 await hybridCache.RemoveAsync($"PlayerRecordsByTitleId_{titlePackId}", CancellationToken.None);
             }
         }
@@ -2101,7 +2101,7 @@ public sealed class EnvimaniaService(
                 .Select(g => g.OrderBy(x => x.DrivenAt).First())
                 .AsNoTracking()
                 .ToListAsync(token);
-        }, new() { Expiration = TimeSpan.FromDays(1) }, cancellationToken: cancellationToken);
+        }, new() { Expiration = TimeSpan.FromDays(1) }, tags: [CacheHelper.GetValidationsTag(titleId)], cancellationToken: cancellationToken);
     }
 
     public async Task<RecordEntity?> GetValidationAsync(string mapUid, EnvimaniaRecordFilter filter, CancellationToken cancellationToken)
@@ -2484,6 +2484,7 @@ public sealed class EnvimaniaService(
                     {
                         await outputCache.EvictByTagAsync("title-stats", cancellationToken);
                         await hybridCache.RemoveAsync(CacheHelper.GetMapRecordsKey(map.Id, car, gravity, laps, "World"), cancellationToken);
+                        await hybridCache.RemoveByTagAsync(CacheHelper.GetValidationsTag(map.TitlePackId), CancellationToken.None);
                     }
 
                     logger.LogInformation("Restored records for car {car} on map {mapUid}", car, mapUid);

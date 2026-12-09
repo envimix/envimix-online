@@ -55,6 +55,10 @@
             <p class="campaign-name">@(string.IsNullOrEmpty(campaign.Name) ? TitleUrls.MainCampaignName : campaign.Name)</p>
         }
 
+        <div class="campaign-actions">
+            <ReuButton Href="@TitleUrls.GetCampaignValidationsCsv(campaign.TitleId, campaign.Name)" download>Export validations to CSV</ReuButton>
+        </div>
+
         <dl class="campaign-summary">
             <div><dt>Maps</dt><dd>@campaign.Maps.Length</dd></div>
             <div><dt>Released</dt><dd><LocalDateTime Value="@campaign.ReleasedAt" EmptyText="Unknown" /></dd></div>

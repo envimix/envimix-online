@@ -200,6 +200,7 @@ public static class MapEndpoints
 
         await cache.RemoveAsync($"Totd_{request.TitleId}", CancellationToken.None);
         await cache.RemoveAsync($"PossibleEnvimixCombinations_{request.TitleId}", CancellationToken.None);
+        await cache.RemoveByTagAsync(CacheHelper.GetValidationsTag(request.TitleId), CancellationToken.None);
 
         return TypedResults.Ok();
     }

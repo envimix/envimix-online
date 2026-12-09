@@ -57,5 +57,19 @@ internal static class CacheHelper
     {
         return $"MapRecords:{mapUid}:{car}:{gravity}:{laps}:{zone}";
     }
+
+    public static string GetValidationsExportKey(string titleId)
+    {
+        return $"ValidationsExport:{titleId}";
+    }
+
+    /// <summary>
+    /// Tag of every cache entry derived from a title's validations. Remove it whenever a validation of the title
+    /// may have changed (new, removed, reverted or restored record, or changed campaign maps).
+    /// </summary>
+    public static string GetValidationsTag(string? titleId)
+    {
+        return $"Validations:{titleId}";
+    }
 }
 
