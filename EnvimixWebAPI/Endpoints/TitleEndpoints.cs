@@ -353,6 +353,7 @@ public static class TitleEndpoints
                     return new ValidationsExportMap(
                         map.Id,
                         string.IsNullOrWhiteSpace(map.Name) ? map.Id : TextFormatter.Deformat(map.Name),
+                        map.Collection,
                         map.CampaignName,
                         map.CampaignReleasedAt,
                         defaultCarId,
@@ -385,12 +386,12 @@ public static class TitleEndpoints
             .ToArray();
 
         var csv = new StringBuilder();
-        AppendCsvRow(csv, ["Map", .. cars]);
+        AppendCsvRow(csv, ["Map", "Environment", .. cars]);
 
         foreach (var map in maps)
         {
             // titles with the default car disabled do not showcase its validation, same as on the map page
-            AppendCsvRow(csv, [map.Name, .. cars.Select(car => defaultCarEnabled || car != map.DefaultCarId
+            AppendCsvRow(csv, [map.Name, map.Collection, .. cars.Select(car => defaultCarEnabled || car != map.DefaultCarId
                 ? map.Validators.GetValueOrDefault(car) ?? ""
                 : "")]);
         }

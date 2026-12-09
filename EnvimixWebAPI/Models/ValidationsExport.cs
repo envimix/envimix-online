@@ -16,6 +16,7 @@ public sealed record ValidationsExport(ValidationsExportMap[] Maps);
 public sealed record ValidationsExportMap(
     string Uid,
     string Name,
+    string Collection,
     string CampaignName,
     DateTimeOffset? CampaignReleasedAt,
     string? DefaultCarId,
