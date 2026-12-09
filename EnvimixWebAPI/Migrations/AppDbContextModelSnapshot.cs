@@ -39,6 +39,9 @@ namespace EnvimixWebAPI.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("varchar(32)");
 
+                    b.Property<int?>("Order")
+                        .HasColumnType("int");
+
                     b.Property<DateTimeOffset?>("ReleasedAt")
                         .HasColumnType("datetime(6)");
 

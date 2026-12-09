@@ -20,5 +20,10 @@ public sealed class CampaignEntity
     public TitleEntity? TitlePack { get; set; }
     public string? TitlePackId { get; set; }
 
+    /// <summary>
+    /// Position of the campaign within its title, from the order of the last campaign submission.
+    /// </summary>
+    public int? Order { get; set; }
+
     public DateTimeOffset? ReleasedAt { get; set; }
 }

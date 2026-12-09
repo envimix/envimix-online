@@ -126,26 +126,30 @@ public static class MapEndpoints
             .Where(x => x.TitlePackId == request.TitleId)
             .ToDictionaryAsync(x => x.Name, cancellationToken);
 
+        // campaigns are ordered by their first appearance in the submission (the game sends them in title order)
         var campaignsFromRequest = request.Maps
             .Select(x => x.Campaign)
             .OfType<string>()
-            .Distinct();
+            .Distinct()
+            .ToList();
 
-        foreach (var campaignName in campaignsFromRequest)
+        for (var order = 0; order < campaignsFromRequest.Count; order++)
         {
-            if (campaigns.ContainsKey(campaignName))
+            var campaignName = campaignsFromRequest[order];
+
+            if (!campaigns.TryGetValue(campaignName, out var campaign))
             {
-                continue;
+                campaign = new CampaignEntity
+                {
+                    Name = campaignName,
+                    TitlePackId = request.TitleId
+                };
+
+                await db.Campaigns.AddAsync(campaign, cancellationToken);
+                campaigns[campaignName] = campaign;
             }
 
-            var campaign = new CampaignEntity
-            {
-                Name = campaignName,
-                TitlePackId = request.TitleId
-            };
-
-            await db.Campaigns.AddAsync(campaign, cancellationToken);
-            campaigns[campaignName] = campaign;
+            campaign.Order = order;
         }
 
         foreach (var mapInfo in request.Maps)

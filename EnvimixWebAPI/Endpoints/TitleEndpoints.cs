@@ -82,24 +82,29 @@ public static class TitleEndpoints
             })
             .ToListAsync(cancellationToken);
 
-        var campaignDisplayNames = (await db.Campaigns
-            .Where(x => x.TitlePackId == titleId && x.DisplayName != null && x.DisplayName != "")
-            .Select(x => new { x.Name, x.DisplayName })
+        var campaignEntities = (await db.Campaigns
+            .Where(x => x.TitlePackId == titleId)
+            .Select(x => new { x.Name, x.DisplayName, x.Order })
             .ToListAsync(cancellationToken))
             .DistinctBy(x => x.Name)
-            .ToDictionary(x => x.Name, x => x.DisplayName);
+            .ToDictionary(x => x.Name);
 
+        // by campaign order (from the last submission); campaigns without one go last, main campaign first, then by name
         var campaigns = campaignMaps
             .GroupBy(x => x.Campaign)
-            .OrderBy(x => x.Key != "")
-            .ThenBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
             .Select(x =>
             {
                 var releasedAt = x.Max(map => map.ReleasedAt);
+                var entity = campaignEntities.GetValueOrDefault(x.Key);
+                var displayName = string.IsNullOrEmpty(entity?.DisplayName) ? null : entity.DisplayName;
                 return x.Key == ""
-                    ? new TitleCampaignSummaryInfo("", campaignDisplayNames.GetValueOrDefault(""), x.Count(), releasedAt ?? title.ReleasedAt, IsUnreleased: false)
-                    : new TitleCampaignSummaryInfo(x.Key, campaignDisplayNames.GetValueOrDefault(x.Key), x.Count(), releasedAt, IsUnreleased: releasedAt is null || releasedAt > now);
+                    ? new TitleCampaignSummaryInfo("", displayName, entity?.Order, x.Count(), releasedAt ?? title.ReleasedAt, IsUnreleased: false)
+                    : new TitleCampaignSummaryInfo(x.Key, displayName, entity?.Order, x.Count(), releasedAt, IsUnreleased: releasedAt is null || releasedAt > now);
             })
+            .OrderBy(x => x.Order is null)
+            .ThenBy(x => x.Order)
+            .ThenBy(x => x.Name != "")
+            .ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
         var recordCount = await db.Records.CountAsync(x => x.TitleId == titleId && !x.Removed, cancellationToken);

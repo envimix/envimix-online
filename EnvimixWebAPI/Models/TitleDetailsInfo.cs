@@ -20,6 +20,7 @@ public sealed record TitleDetailsInfo(
 public sealed record TitleCampaignSummaryInfo(
     string Name,
     string? DisplayName,
+    int? Order,
     int MapCount,
     DateTimeOffset? ReleasedAt,
     bool IsUnreleased);
