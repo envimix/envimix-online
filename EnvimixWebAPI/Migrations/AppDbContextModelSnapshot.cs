@@ -498,13 +498,13 @@ namespace EnvimixWebAPI.Migrations
 
                     b.HasIndex("SessionId");
 
-                    b.HasIndex("TitleId");
-
                     b.HasIndex("UserId");
 
                     b.HasIndex("ValidationGhostId");
 
                     b.HasIndex("ValidationReplayId");
+
+                    b.HasIndex("TitleId", "UserId", "Removed");
 
                     b.HasIndex("MapId", "CarId", "Gravity", "Laps", "Removed", "DrivenAt", "Time");
 

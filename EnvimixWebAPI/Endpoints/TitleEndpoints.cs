@@ -45,6 +45,7 @@ public static class TitleEndpoints
         string titleId,
         AppDbContext db,
         IEnvimaniaService envimaniaService,
+        HybridCache cache,
         ClaimsPrincipal principal,
         HttpRequest request,
         CancellationToken cancellationToken)
@@ -107,13 +108,18 @@ public static class TitleEndpoints
             .ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
-        var recordCount = await db.Records.CountAsync(x => x.TitleId == titleId && !x.Removed, cancellationToken);
-        var playerCount = await db.Records
-            .Where(x => x.TitleId == titleId)
-            .Select(x => x.UserId)
-            .Distinct()
-            .CountAsync(cancellationToken);
-        var sessionCount = await db.EnvimaniaSessions.CountAsync(x => x.TitleId == titleId, cancellationToken);
+        // counts don't depend on the caller and scan the whole title's records, so share them briefly (same lifetime as title stats)
+        var counts = await cache.GetOrCreateAsync($"TitleCounts_{titleId}", async token =>
+        {
+            var recordCount = await db.Records.CountAsync(x => x.TitleId == titleId && !x.Removed, token);
+            var playerCount = await db.Records
+                .Where(x => x.TitleId == titleId)
+                .Select(x => x.UserId)
+                .Distinct()
+                .CountAsync(token);
+            var sessionCount = await db.EnvimaniaSessions.CountAsync(x => x.TitleId == titleId, token);
+            return new TitleCounts(recordCount, playerCount, sessionCount);
+        }, new() { Expiration = TimeSpan.FromMinutes(1) }, cancellationToken: cancellationToken);
 
         return TypedResults.Ok(new TitleDetailsInfo(
             title.Id,
@@ -122,11 +128,13 @@ public static class TitleEndpoints
             title.ReleasedAt,
             title.Downloadable,
             campaignMaps.Count,
-            recordCount,
-            playerCount,
-            sessionCount,
+            counts.RecordCount,
+            counts.PlayerCount,
+            counts.SessionCount,
             campaigns));
     }
+
+    private sealed record TitleCounts(int RecordCount, int PlayerCount, int SessionCount);
 
     /// <summary>
     /// A campaign of a title with its maps. Without <paramref name="campaignName"/> (the <c>{titleId}/campaign</c> route),
