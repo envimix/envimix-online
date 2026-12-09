@@ -227,3 +227,30 @@
         padding-inline: 0.4rem;
     }
 }
+
+.historic-records {
+    margin-block: 3rem 1.5rem;
+}
+
+.historic-record-panel {
+    max-width: 38rem;
+    padding: 1rem;
+    margin-block: 1rem;
+    border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+    border-radius: 0.5rem;
+}
+
+.historic-record-panel h4 {
+    margin-top: 0;
+}
+
+.historic-record-panel label {
+    display: block;
+    margin-bottom: 0.35rem;
+}
+
+.historic-record-panel input {
+    display: block;
+    max-width: 100%;
+    margin-bottom: 1rem;
+}

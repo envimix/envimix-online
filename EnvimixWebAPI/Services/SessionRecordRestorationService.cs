@@ -1,12 +1,8 @@
-using EnvimixWebAPI.Security;
 using EnvimixWebAPI.Entities;
-using GBX.NET;
-using GBX.NET.Engines.Game;
 using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
 using System.Data;
-using System.Xml.Linq;
 
 namespace EnvimixWebAPI.Services;
 
@@ -33,69 +29,29 @@ public sealed class SessionRecordRestorationService(
             return "Session not found.";
         }
 
-        using var memory = new MemoryStream();
-        CGameCtnReplayRecord replay;
-        CGameCtnGhost ghost;
-        string carId;
-        int laps;
-        int time;
-        byte[] cleanedReplay;
-        try
+        var (replayRecord, error) = await ReplayRecordReader.ReadAsync(replayStream, modService, logger, cancellationToken);
+        if (replayRecord is null)
         {
-            await replayStream.CopyToAsync(memory, cancellationToken);
-            if (memory.Length is 0 or > ReplaySubmissionService.MaxReplaySize)
-            {
-                return "Replay must be between 1 byte and 64 MB.";
-            }
-
-            memory.Position = 0;
-            replay = await Gbx.ParseNodeAsync<CGameCtnReplayRecord>(memory, cancellationToken: cancellationToken);
-            if (string.IsNullOrWhiteSpace(replay.PlayerLogin) || replay.MapInfo?.Id != session.Map.Id)
-            {
-                return "Replay player or map does not match this session.";
-            }
-
-            var matchingGhosts = replay.Ghosts?.Where(x => x.GhostLogin == replay.PlayerLogin).ToArray() ?? [];
-            if (matchingGhosts.Length != 1)
-            {
-                return "Replay must contain exactly one ghost for its player.";
-            }
-
-            ghost = matchingGhosts[0];
-            var parsedCarId = modService.GetCarIdFromPlayerModel(ghost.PlayerModel?.Id);
-            if (parsedCarId is null || !modService.IsValidCar(parsedCarId) || string.IsNullOrWhiteSpace(ghost.Validate_RaceSettings))
-            {
-                return "Replay car or race settings are invalid.";
-            }
-            carId = parsedCarId;
-
-            var settings = XDocument.Parse($"<root>{ghost.Validate_RaceSettings}</root>");
-            laps = (int?)settings.Descendants("laps").FirstOrDefault() ?? 0;
-            time = ghost.EventsDuration.TotalMilliseconds;
-            if (time <= 0 || laps < 0)
-            {
-                return "Replay time or lap count is invalid.";
-            }
-
-            memory.Position = 0;
-            var cleaned = await GbxIpRemover.RemoveSingleIpAsync(memory, cancellationToken);
-            if (cleaned is null)
-            {
-                return "Replay must contain exactly one IP to remove.";
-            }
-            cleanedReplay = cleaned;
+            return error;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+
+        if (replayRecord.MapUid != session.Map.Id)
         {
-            logger.LogWarning(ex, "Could not parse replay for session {SessionId}.", sessionId);
-            return "The uploaded file is not a valid replay.";
+            return "Replay map does not match this session.";
         }
+
+        var ghost = replayRecord.Ghost;
+        var playerLogin = replayRecord.PlayerLogin;
+        var carId = replayRecord.CarId;
+        var laps = replayRecord.Laps;
+        var time = replayRecord.Time;
+        var cleanedReplay = replayRecord.CleanedReplay;
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var replayRespawns = ghost.Respawns;
         var candidates = await db.Records
             .Include(x => x.Replay)
-            .Where(x => x.SessionId == sessionId && x.UserId == replay.PlayerLogin
+            .Where(x => x.SessionId == sessionId && x.UserId == playerLogin
                 && x.MapId == session.Map.Id && x.CarId == carId
                 && x.Laps == laps && x.Time == time)
             .ToArrayAsync(cancellationToken);
@@ -142,7 +98,7 @@ public sealed class SessionRecordRestorationService(
                 return "Replay date is outside this session.";
             }
 
-            var user = await db.Users.FirstOrDefaultAsync(x => x.Id == replay.PlayerLogin, cancellationToken);
+            var user = await db.Users.FirstOrDefaultAsync(x => x.Id == playerLogin, cancellationToken);
             if (user is null)
             {
                 return "Replay player is not registered in Envimix.";
@@ -172,32 +128,7 @@ public sealed class SessionRecordRestorationService(
             await db.Records.AddAsync(record, cancellationToken);
         }
 
-        foreach (var checkpoint in ghost.Checkpoints ?? [])
-        {
-            var checkpointTime = checkpoint.Time.GetValueOrDefault().TotalMilliseconds;
-            if (checkpointTime < 0 || checkpointTime >= record.Time)
-            {
-                continue;
-            }
-            record.Checkpoints.Add(new CheckpointEntity
-            {
-                Record = record,
-                Time = checkpointTime,
-                Score = checkpoint.StuntsScore ?? 0,
-                NbRespawns = ghost.Respawns ?? -1,
-                Distance = -1,
-                Speed = -1
-            });
-        }
-        record.Checkpoints.Add(new CheckpointEntity
-        {
-            Record = record,
-            Time = time,
-            Score = record.Score,
-            NbRespawns = record.NbRespawns,
-            Distance = -1,
-            Speed = -1
-        });
+        replayRecord.AddCheckpointsTo(record);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 

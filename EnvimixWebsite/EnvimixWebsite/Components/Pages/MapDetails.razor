@@ -343,6 +343,67 @@
                 }
             </section>
         }
+
+        @if (canAdminister)
+        {
+            <section class="historic-records" aria-labelledby="historic-records-heading">
+                <h3 id="historic-records-heading">Historic records</h3>
+                <p>
+                    Back-fills a player's older records. A historic record has to be slower than the player's personal best
+                    with the same car, gravity and laps, and driven before it, so the player needs a record there already.
+                </p>
+
+                <div class="historic-record-panel">
+                    <h4>Import a historic record replay</h4>
+                    <label for="historic-replay-gravity">Gravity (default 0)</label>
+                    <input id="historic-replay-gravity" type="number" class="text" @bind="historicReplayGravity" />
+                    <label for="historic-replay-driven-at">Driven at (UTC)</label>
+                    <input id="historic-replay-driven-at" type="datetime-local" step="1" class="text" required @bind="historicReplayDrivenAtUtc" />
+                    <ReuUploadArea Streamed="true" MaxFileCount="1" MaxFileSize="67108864" Accept=".gbx" OnStream="ImportHistoricReplayAsync" OnFileTooLarge="ShowHistoricReplayTooLarge">
+                        <span>Drop a replay to import it, or click to select one</span>
+                        <span class="note">.Replay.Gbx, up to 64 MB</span>
+                    </ReuUploadArea>
+                    @if (historicReplayUploading)
+                    {
+                        <p role="status">Importing record...</p>
+                    }
+                    else if (historicReplayMessage is not null)
+                    {
+                        <p role="status">@historicReplayMessage</p>
+                    }
+                </div>
+
+                @if (recordsPage?.Car is { } historicCar)
+                {
+                    <form class="historic-record-panel" @onsubmit="AddHistoricRecordAsync">
+                        <h4>Add a historic record</h4>
+                        <p>Without a replay, with <CarDisplay CarId="@historicCar" Linked="false" />. The record has no checkpoints, only its finish time.</p>
+                        <label for="historic-record-login">Player login</label>
+                        <input id="historic-record-login" class="text" required autocomplete="off" @bind="historicRecordLogin" />
+                        <label for="historic-record-time">Time</label>
+                        <input id="historic-record-time" class="text" required autocomplete="off" placeholder="1:23.456" @bind="historicRecordTime" />
+                        <label for="historic-record-gravity">Gravity (default 0)</label>
+                        <input id="historic-record-gravity" type="number" class="text" @bind="historicRecordGravity" />
+                        @if (ShouldShowLaps(map.Laps))
+                        {
+                            <label for="historic-record-laps">Laps</label>
+                            <input id="historic-record-laps" type="number" min="0" class="text" @bind="historicRecordLaps" />
+                        }
+                        <label for="historic-record-driven-at">Driven at (UTC)</label>
+                        <input id="historic-record-driven-at" type="datetime-local" step="1" class="text" required @bind="historicRecordDrivenAtUtc" />
+                        <ReuButton type="submit" Disabled="@historicRecordSaving">Add record</ReuButton>
+                        @if (historicRecordSaving)
+                        {
+                            <p role="status">Adding record...</p>
+                        }
+                        else if (historicRecordMessage is not null)
+                        {
+                            <p role="status">@historicRecordMessage</p>
+                        }
+                    </form>
+                }
+            </section>
+        }
     }
 </ReuContainer>
 
@@ -371,6 +432,22 @@
     private bool appliedShowAllRecords;
     private bool appliedWorldRecordHistory;
     private bool canAdminister;
+
+    private int historicReplayGravity;
+    private DateTime? historicReplayDrivenAtUtc;
+    private bool historicReplayUploading;
+    private string? historicReplayMessage;
+
+    private string historicRecordLogin = "";
+    private string historicRecordTime = "";
+    private int historicRecordGravity;
+    private int? historicRecordLaps;
+    private DateTime? historicRecordDrivenAtUtc;
+    private bool historicRecordSaving;
+    private string? historicRecordMessage;
+
+    private static readonly string[] HistoricRecordTimeFormats =
+        [@"h\:mm\:ss\.FFF", @"m\:ss\.FFF", @"s\.FFF", @"h\:mm\:ss", @"m\:ss"];
 
     [CascadingParameter]
     private Task<AuthenticationState>? AuthenticationStateTask { get; set; }
@@ -412,6 +489,7 @@
         try
         {
             map = await EnvimixService.GetMapAsync(MapUid);
+            historicRecordLaps = map?.Laps;
         }
         catch (Exception ex)
         {
@@ -548,6 +626,104 @@
             recordsLoading = false;
         }
     }
+
+    private async Task ImportHistoricReplayAsync(StreamEventArgs file)
+    {
+        if (historicReplayUploading || !canAdminister)
+        {
+            return;
+        }
+
+        if (historicReplayDrivenAtUtc is not DateTime drivenAt)
+        {
+            historicReplayMessage = "Set when the record was driven before uploading its replay.";
+            return;
+        }
+
+        historicReplayUploading = true;
+        historicReplayMessage = null;
+        try
+        {
+            await EnvimixService.ImportHistoricRecordReplayAsync(MapUid, file.Stream, file.FileName, AsUtc(drivenAt), historicReplayGravity);
+            historicReplayMessage = "Historic record imported.";
+            await LoadRecordsAsync(recordsPage?.Car, recordsPage?.Page ?? 1, updateUrl: false);
+        }
+        catch (Exception ex)
+        {
+            historicReplayMessage = ex.Message;
+            Logger.LogWarning(ex, "Unable to import a historic record replay on map {MapUid}", MapUid);
+        }
+        finally
+        {
+            historicReplayUploading = false;
+        }
+    }
+
+    private void ShowHistoricReplayTooLarge(FileInfoEventArgs file)
+        => historicReplayMessage = $"{file.FileName} exceeds the 64 MB replay limit.";
+
+    private async Task AddHistoricRecordAsync()
+    {
+        if (historicRecordSaving || !canAdminister || map is null || recordsPage?.Car is not { } car)
+        {
+            return;
+        }
+
+        if (!TryParseRecordTime(historicRecordTime, out var time))
+        {
+            historicRecordMessage = "Time has to look like 1:23.456.";
+            return;
+        }
+
+        if (historicRecordDrivenAtUtc is not DateTime drivenAt)
+        {
+            historicRecordMessage = "Set when the record was driven.";
+            return;
+        }
+
+        historicRecordSaving = true;
+        historicRecordMessage = null;
+        try
+        {
+            await EnvimixService.AddHistoricRecordAsync(
+                MapUid,
+                historicRecordLogin.Trim(),
+                car,
+                historicRecordGravity,
+                ShouldShowLaps(map.Laps) ? historicRecordLaps : null,
+                time,
+                AsUtc(drivenAt));
+            historicRecordMessage = $"Historic record of {FormatTime(time)} added.";
+            historicRecordTime = "";
+            historicRecordDrivenAtUtc = null;
+            await LoadRecordsAsync(car, recordsPage.Page, updateUrl: false);
+        }
+        catch (Exception ex)
+        {
+            historicRecordMessage = ex.Message;
+            Logger.LogWarning(ex, "Unable to add a historic record on map {MapUid}", MapUid);
+        }
+        finally
+        {
+            historicRecordSaving = false;
+        }
+    }
+
+    private static bool TryParseRecordTime(string value, out int milliseconds)
+    {
+        milliseconds = 0;
+        if (!TimeSpan.TryParseExact(value.Trim(), HistoricRecordTimeFormats, System.Globalization.CultureInfo.InvariantCulture, out var time)
+            || time <= TimeSpan.Zero)
+        {
+            return false;
+        }
+
+        milliseconds = (int)time.TotalMilliseconds;
+        return true;
+    }
+
+    private static DateTimeOffset AsUtc(DateTime value)
+        => new(DateTime.SpecifyKind(value, DateTimeKind.Utc));
 
     private IEnumerable<int> GetVisiblePages()
     {

@@ -7,6 +7,7 @@ using EnvimixWebAPI.Services;
 using Microsoft.AspNetCore.Cors.Infrastructure;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Options;
@@ -28,6 +29,71 @@ public static class MapEndpoints
         group.MapGet("{mapUid}/download", DownloadMap);
         group.MapPost("{mapUid}", VisitMap).RequireAuthorization(Policies.ManiaPlanetUserPolicy);
         group.MapPost("{mapUid}/secret", FindSecret).RequireAuthorization(Policies.ManiaPlanetUserPolicy);
+        group.MapPost("{mapUid}/historic-records", AddHistoricRecord);
+        group.MapPost("{mapUid}/historic-records/replay", ImportHistoricRecordReplay)
+            .DisableAntiforgery()
+            .WithMetadata(new RequestSizeLimitAttribute(ReplaySubmissionService.MaxReplaySize + 1024 * 1024));
+    }
+
+    /// <summary>
+    /// Imports an older, slower record of a player from a replay. Admins only. See <see cref="IHistoricRecordService"/>.
+    /// </summary>
+    private static async Task<IResult> ImportHistoricRecordReplay(
+        string mapUid,
+        HttpRequest request,
+        IEnvimaniaService envimaniaService,
+        IHistoricRecordService historicRecordService,
+        ClaimsPrincipal principal,
+        CancellationToken cancellationToken)
+    {
+        if (!await envimaniaService.HasAdminAccessAsync(principal, EnvimaniaEndpoints.GetBearerToken(request), cancellationToken))
+        {
+            return TypedResults.Forbid();
+        }
+
+        if (!request.HasFormContentType)
+        {
+            return TypedResults.BadRequest("Expected multipart form data.");
+        }
+
+        var form = await request.ReadFormAsync(cancellationToken);
+        var replay = form.Files.GetFile("replay");
+        if (replay is null || replay.Length is 0 or > ReplaySubmissionService.MaxReplaySize)
+        {
+            return TypedResults.BadRequest("A replay file is required.");
+        }
+
+        if (!DateTimeOffset.TryParse(form["drivenAt"], out var drivenAt))
+        {
+            return TypedResults.BadRequest("Driven at is required.");
+        }
+
+        var gravity = int.TryParse(form["gravity"], out var parsedGravity) ? parsedGravity : 0;
+
+        await using var stream = replay.OpenReadStream();
+        var error = await historicRecordService.ImportReplayAsync(mapUid, stream, drivenAt, gravity, cancellationToken);
+        return error is null ? TypedResults.Ok() : TypedResults.BadRequest(error);
+    }
+
+    /// <summary>
+    /// Adds an older, slower record of a player without a replay. Admins only. See <see cref="IHistoricRecordService"/>.
+    /// </summary>
+    private static async Task<IResult> AddHistoricRecord(
+        string mapUid,
+        AddHistoricRecordRequest body,
+        HttpRequest request,
+        IEnvimaniaService envimaniaService,
+        IHistoricRecordService historicRecordService,
+        ClaimsPrincipal principal,
+        CancellationToken cancellationToken)
+    {
+        if (!await envimaniaService.HasAdminAccessAsync(principal, EnvimaniaEndpoints.GetBearerToken(request), cancellationToken))
+        {
+            return TypedResults.Forbid();
+        }
+
+        var error = await historicRecordService.AddAsync(mapUid, body.Login, body.CarId, body.Gravity, body.Laps, body.Time, body.DrivenAt, cancellationToken);
+        return error is null ? TypedResults.Ok() : TypedResults.BadRequest(error);
     }
 
     private static async Task<Results<Ok, BadRequest<ValidationFailureResponse>, NotFound, ForbidHttpResult>> FindSecret(

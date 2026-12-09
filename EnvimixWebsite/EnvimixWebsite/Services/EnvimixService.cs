@@ -22,6 +22,8 @@ public interface IEnvimixService
     Task<EnvimaniaServerInfo?> GetServerAsync(string serverLogin, int page = 1, int pageSize = 10, bool withPlayersOnly = false, CancellationToken cancellationToken = default);
     Task<EnvimaniaSessionInfo?> GetSessionAsync(Guid sessionId, CancellationToken cancellationToken = default);
     Task RestoreSessionRecordAsync(Guid sessionId, Stream replay, string fileName, DateTimeOffset lastModified, DateTimeOffset? drivenAtOverride, int gravity, CancellationToken cancellationToken = default);
+    Task ImportHistoricRecordReplayAsync(string mapUid, Stream replay, string fileName, DateTimeOffset drivenAt, int gravity, CancellationToken cancellationToken = default);
+    Task AddHistoricRecordAsync(string mapUid, string login, string carId, int gravity, int? laps, int time, DateTimeOffset drivenAt, CancellationToken cancellationToken = default);
     Task<PlayerInfo?> GetUserAsync(string userLogin, CancellationToken cancellationToken = default);
     Task<RecordInfo?> GetRecordAsync(string mapUid, string car, string userLogin, int time, CancellationToken cancellationToken = default);
     Task<CarInfo?> GetCarAsync(string carId, CancellationToken cancellationToken = default);
@@ -337,15 +339,75 @@ public sealed class EnvimixService(
         {
             Content = content
         };
+        await SendAdminRequestAsync(request, "Upload", cancellationToken);
+    }
+
+    public async Task ImportHistoricRecordReplayAsync(
+        string mapUid,
+        Stream replay,
+        string fileName,
+        DateTimeOffset drivenAt,
+        int gravity,
+        CancellationToken cancellationToken = default)
+    {
+        using var content = new MultipartFormDataContent();
+        content.Add(new StreamContent(replay), "replay", fileName);
+        content.Add(new StringContent(gravity.ToString(System.Globalization.CultureInfo.InvariantCulture)), "gravity");
+        content.Add(new StringContent(drivenAt.ToString("O")), "drivenAt");
+
+        using var request = new HttpRequestMessage(HttpMethod.Post,
+            $"{config["EnvimixApi"]}/maps/{Uri.EscapeDataString(mapUid)}/historic-records/replay")
+        {
+            Content = content
+        };
+        await SendAdminRequestAsync(request, "Upload", cancellationToken);
+    }
+
+    public async Task AddHistoricRecordAsync(
+        string mapUid,
+        string login,
+        string carId,
+        int gravity,
+        int? laps,
+        int time,
+        DateTimeOffset drivenAt,
+        CancellationToken cancellationToken = default)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post,
+            $"{config["EnvimixApi"]}/maps/{Uri.EscapeDataString(mapUid)}/historic-records")
+        {
+            Content = JsonContent.Create(new { Login = login, CarId = carId, Gravity = gravity, Laps = laps, Time = time, DrivenAt = drivenAt })
+        };
+        await SendAdminRequestAsync(request, "Adding the record", cancellationToken);
+    }
+
+    /// <summary>
+    /// Sends an admin request, throwing with the API's message when it rejects the request as invalid.
+    /// </summary>
+    private async Task SendAdminRequestAsync(HttpRequestMessage request, string action, CancellationToken cancellationToken)
+    {
         request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", await GetAccessTokenAsync());
 
         using var response = await httpClient.SendAsync(request, cancellationToken);
         if (!response.IsSuccessStatusCode)
         {
-            var message = await response.Content.ReadAsStringAsync(cancellationToken);
             throw new InvalidOperationException(response.StatusCode == System.Net.HttpStatusCode.BadRequest
-                ? message.Trim('"')
-                : $"Upload failed ({(int)response.StatusCode}).");
+                ? await ReadErrorMessageAsync(response, cancellationToken)
+                : $"{action} failed ({(int)response.StatusCode}).");
+        }
+    }
+
+    private static async Task<string> ReadErrorMessageAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        var message = await response.Content.ReadAsStringAsync(cancellationToken);
+        try
+        {
+            // the API sends messages as JSON strings
+            return System.Text.Json.JsonSerializer.Deserialize<string>(message) ?? message;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return message;
         }
     }
 
