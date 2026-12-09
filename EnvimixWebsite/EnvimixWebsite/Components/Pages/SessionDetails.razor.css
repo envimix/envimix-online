@@ -94,6 +94,11 @@
     display: block;
 }
 
+/* keep the link only as wide as its text, not the whole cell */
+.player-name {
+    width: fit-content;
+}
+
 .records-table small {
     opacity: 0.7;
 }

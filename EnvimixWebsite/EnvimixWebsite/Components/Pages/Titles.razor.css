@@ -41,6 +41,11 @@
     display: block;
 }
 
+/* keep the link only as wide as its text, not the whole cell */
+.title-link {
+    width: fit-content;
+}
+
 .title-link {
     color: inherit;
 }

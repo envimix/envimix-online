@@ -41,6 +41,11 @@
     display: block;
 }
 
+/* keep the link only as wide as its text, not the whole cell */
+.primary-value {
+    width: fit-content;
+}
+
 .records-table small {
     opacity: 0.7;
 }

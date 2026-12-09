@@ -30,6 +30,11 @@ h2 {
     display: block;
 }
 
+/* keep the link only as wide as its text, not the whole cell */
+.server-name {
+    width: fit-content;
+}
+
 .server-login {
     opacity: 0.7;
     overflow-wrap: anywhere;

@@ -51,6 +51,11 @@
     display: block;
 }
 
+/* keep the link only as wide as its text, not the whole cell */
+.map-name {
+    width: fit-content;
+}
+
 .session-table small {
     opacity: 0.7;
     overflow-wrap: anywhere;
