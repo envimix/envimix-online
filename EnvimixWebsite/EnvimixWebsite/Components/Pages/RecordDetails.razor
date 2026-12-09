@@ -125,7 +125,7 @@
             <div class="record-download download-actions">
                 @if (record.ReplayId.HasValue)
                 {
-                    <ReuButton Disabled="true" Href="@EnvimixService.GetReplayViewUrl(record.ReplayId.Value)">View replay</ReuButton>
+                    <ReuButton Href="@EnvimixService.GetReplayViewUrl(record.ReplayId.Value)">View replay</ReuButton>
                 }
                 @if (record.ReplayId is Guid replayId)
                 {

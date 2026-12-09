@@ -9,6 +9,12 @@ internal static class GhostEndpoints
     {
         app.MapGet("/ghosts/{ghostId:guid}/download", DownloadGhost);
         app.MapGet("/replays/{replayId:guid}/download", DownloadReplay);
+        app.MapGet("/replays/{replayId:guid}/view", ViewReplay);
+    }
+
+    private static RedirectHttpResult ViewReplay(Guid replayId)
+    {
+        return TypedResults.Redirect($"maniaplanet:///:envimix?view={replayId}", permanent: false);
     }
 
     private static async Task<Results<FileContentHttpResult, NotFound>> DownloadGhost(

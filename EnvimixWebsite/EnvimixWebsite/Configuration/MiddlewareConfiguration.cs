@@ -19,6 +19,10 @@ public static class MiddlewareConfiguration
             app.UseHsts();
         }
 
+        // ManiaPlanet game client requests to the index page (:envimix manialink)
+        // Before HTTPS redirection and response compression, as the game client does not decode compressed content
+        ManialinkEndpoints.Map(app);
+
         app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
         app.UseHttpsRedirection();
 
