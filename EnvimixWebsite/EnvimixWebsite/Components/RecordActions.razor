@@ -6,7 +6,7 @@
     <div class="download-actions">
         @if (Record.ReplayId is Guid replayId)
         {
-            <ReuButton Tooltip="View replay in ManiaPlanet" Href="@EnvimixService.GetReplayViewUrl(replayId)">View</ReuButton>
+            <ReuButton Tooltip="View replay in ManiaPlanet" Href="@EnvimixService.GetReplayViewUrl(replayId)" data-enhance-nav="false">View</ReuButton>
             <ReuButton Tooltip="Download replay" Href="@EnvimixService.GetReplayDownloadUrl(replayId)" download><img src="img/icons/replay.svg" alt="Download replay" width="24" height="24" class="icon" /></ReuButton>
         }
         @if (Record.ValidationReplayId is Guid validationReplayId)
