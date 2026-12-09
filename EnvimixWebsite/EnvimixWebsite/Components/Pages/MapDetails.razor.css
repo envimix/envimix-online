@@ -136,15 +136,8 @@
     font-size: 0.85rem;
 }
 
-.map-records[aria-busy="true"] .records-scroll {
+.map-records[aria-busy="true"] .reu-table-scroll {
     opacity: 0.6;
-}
-
-.records-scroll {
-    max-width: 100%;
-    overflow-x: auto;
-    overscroll-behavior-inline: contain;
-    -webkit-overflow-scrolling: touch;
 }
 
 .records-table {

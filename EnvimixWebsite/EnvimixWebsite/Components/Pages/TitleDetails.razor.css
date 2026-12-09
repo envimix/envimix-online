@@ -30,13 +30,6 @@
     margin-block: 1rem;
 }
 
-.campaigns-scroll {
-    max-width: 100%;
-    overflow-x: auto;
-    overscroll-behavior-inline: contain;
-    -webkit-overflow-scrolling: touch;
-}
-
 .unreleased-badge {
     margin-left: 0.5rem;
     font-size: 0.75em;

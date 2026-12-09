@@ -15,10 +15,6 @@
 }
 
 .titles-scroll {
-    max-width: 100%;
-    overflow-x: auto;
-    overscroll-behavior-inline: contain;
-    -webkit-overflow-scrolling: touch;
     margin-top: 1.5rem;
 }
 

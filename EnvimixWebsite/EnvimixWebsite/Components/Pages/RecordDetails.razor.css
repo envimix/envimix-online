@@ -17,11 +17,6 @@
     overflow-wrap: anywhere;
 }
 
-.checkpoints-scroll {
-    max-width: 100%;
-    overflow-x: auto;
-}
-
 .checkpoints-table {
     width: 100%;
     border-collapse: collapse;

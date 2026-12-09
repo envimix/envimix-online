@@ -47,13 +47,6 @@
     color: var(--color-red);
 }
 
-.maps-scroll {
-    max-width: 100%;
-    overflow-x: auto;
-    overscroll-behavior-inline: contain;
-    -webkit-overflow-scrolling: touch;
-}
-
 .maps-table {
     width: 100%;
     min-width: 32rem;

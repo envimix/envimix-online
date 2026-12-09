@@ -23,13 +23,6 @@
     margin: 0.25rem 0 0;
 }
 
-.records-scroll {
-    max-width: 100%;
-    overflow-x: auto;
-    overscroll-behavior-inline: contain;
-    -webkit-overflow-scrolling: touch;
-}
-
 .records-table {
     width: 100%;
     min-width: 64rem;
