@@ -1,3 +1,4 @@
+using EnvimixWebsite.Services;
 using System.Text;
 using System.Xml;
 
@@ -30,7 +31,7 @@ internal static class ManialinkEndpoints
             && ManiaPlanetUserAgent.TryParse(context.Request, out _);
     }
 
-    private static Task HandleAsync(HttpContext context)
+    private static async Task HandleAsync(HttpContext context)
     {
         var request = context.Request;
         var websiteRoot = $"{request.Scheme}://{request.Host}{request.PathBase}";
@@ -39,9 +40,7 @@ internal static class ManialinkEndpoints
 
         if (request.Query.TryGetValue("view", out var view))
         {
-            content = Guid.TryParse(view.ToString(), out var replayId)
-                ? CreateViewReplayManiaCode(replayId, $"{websiteRoot}/replays/{replayId}/download")
-                : CreateMessageManiaCode("Invalid replay identifier.");
+            content = await CreateViewReplayResponseAsync(context, view.ToString(), websiteRoot);
         }
         else
         {
@@ -54,9 +53,40 @@ internal static class ManialinkEndpoints
         context.Response.Headers.CacheControl = "no-cache";
         context.Response.Headers.Vary = "User-Agent";
 
-        return HttpMethods.IsHead(request.Method)
-            ? Task.CompletedTask
-            : context.Response.Body.WriteAsync(content, context.RequestAborted).AsTask();
+        if (!HttpMethods.IsHead(request.Method))
+        {
+            await context.Response.Body.WriteAsync(content, context.RequestAborted);
+        }
+    }
+
+    private static async Task<byte[]> CreateViewReplayResponseAsync(HttpContext context, string view, string websiteRoot)
+    {
+        if (!Guid.TryParse(view, out var replayId))
+        {
+            return CreateMessageManiaCode("Invalid replay identifier.");
+        }
+
+        var envimixService = context.RequestServices.GetRequiredService<IEnvimixService>();
+        var fileName = await envimixService.GetReplayFileNameAsync(replayId, context.RequestAborted);
+
+        if (fileName is null)
+        {
+            return CreateMessageManiaCode("Replay not found.");
+        }
+
+        return CreateViewReplayManiaCode(GetReplayName(fileName), $"{websiteRoot}/replays/{replayId}/download");
+    }
+
+    /// <summary>
+    /// Strips the extension from the download file name, as the game appends <c>.Replay.Gbx</c> to the name itself.
+    /// </summary>
+    private static string GetReplayName(string fileName)
+    {
+        const string extension = ".Replay.Gbx";
+
+        return fileName.EndsWith(extension, StringComparison.OrdinalIgnoreCase)
+            ? fileName[..^extension.Length]
+            : Path.GetFileNameWithoutExtension(fileName);
     }
 
     private static byte[] CreateManialinkPage(string websiteRoot, string host)
@@ -98,7 +128,7 @@ internal static class ManialinkEndpoints
         writer.WriteEndElement();
     }
 
-    private static byte[] CreateViewReplayManiaCode(Guid replayId, string replayUrl)
+    private static byte[] CreateViewReplayManiaCode(string name, string replayUrl)
     {
         return Write(writer =>
         {
@@ -107,7 +137,7 @@ internal static class ManialinkEndpoints
 
             writer.WriteStartElement("view_replay");
             // Name is shown to the player and is also the file name (.Replay.Gbx is appended)
-            writer.WriteElementString("name", replayId.ToString());
+            writer.WriteElementString("name", name);
             writer.WriteElementString("url", replayUrl);
             writer.WriteEndElement(); // view_replay
 

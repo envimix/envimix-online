@@ -38,6 +38,7 @@ public interface IEnvimixService
     Task<FileDownload?> GetGhostAsync(Guid ghostId, CancellationToken cancellationToken = default);
     string GetGhostDownloadUrl(Guid ghostId);
     Task<FileDownload?> GetReplayAsync(Guid replayId, CancellationToken cancellationToken = default);
+    Task<string?> GetReplayFileNameAsync(Guid replayId, CancellationToken cancellationToken = default);
     string GetReplayDownloadUrl(Guid replayId);
     string GetReplayViewUrl(Guid replayId);
 }
@@ -504,6 +505,9 @@ public sealed class EnvimixService(
     public Task<FileDownload?> GetReplayAsync(Guid replayId, CancellationToken cancellationToken = default)
         => GetFileAsync($"replays/{replayId}/download", $"{replayId}.Replay.Gbx", cancellationToken);
 
+    public Task<string?> GetReplayFileNameAsync(Guid replayId, CancellationToken cancellationToken = default)
+        => GetFileNameAsync($"replays/{replayId}/download", $"{replayId}.Replay.Gbx", cancellationToken);
+
     public string GetReplayDownloadUrl(Guid replayId)
         => $"/replays/{replayId}/download";
 
@@ -549,10 +553,34 @@ public sealed class EnvimixService(
         }
 
         response.EnsureSuccessStatusCode();
-        var contentDisposition = response.Content.Headers.ContentDisposition;
-        var fileName = contentDisposition?.FileNameStar ?? contentDisposition?.FileName?.Trim('"') ?? defaultFileName;
+        var fileName = GetFileName(response, defaultFileName);
         var data = await response.Content.ReadAsByteArrayAsync(cancellationToken);
         return new FileDownload(data, fileName);
+    }
+
+    /// <summary>
+    /// Resolves the file name the same way as <see cref="GetFileAsync"/>, reading only the response headers without downloading the content.
+    /// </summary>
+    private async Task<string?> GetFileNameAsync(
+        string path,
+        string defaultFileName,
+        CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, $"{config["EnvimixApi"]}/{path}");
+        using var response = await httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        response.EnsureSuccessStatusCode();
+        return GetFileName(response, defaultFileName);
+    }
+
+    private static string GetFileName(HttpResponseMessage response, string defaultFileName)
+    {
+        var contentDisposition = response.Content.Headers.ContentDisposition;
+        return contentDisposition?.FileNameStar ?? contentDisposition?.FileName?.Trim('"') ?? defaultFileName;
     }
 
     private async Task<T?> GetDetailAsync<T>(
