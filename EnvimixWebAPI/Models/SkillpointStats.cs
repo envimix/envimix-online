@@ -10,4 +10,5 @@ public sealed class SkillpointStats
     [JsonPropertyName(nameof(EnvimixCombinationMostSkillpoints))] public required Dictionary<string, List<PlayerScore>> EnvimixCombinationMostSkillpoints { get; set; }
     [JsonPropertyName(nameof(DefaultCarCombinationMostSkillpoints))] public required Dictionary<string, List<PlayerScore>> DefaultCarCombinationMostSkillpoints { get; set; }
     [JsonPropertyName(nameof(GlobalCombinationMostSkillpoints))] public required Dictionary<string, List<PlayerScore>> GlobalCombinationMostSkillpoints { get; set; }
+    [JsonPropertyName(nameof(CampaignMostSkillpoints))] public required Dictionary<string, List<PlayerScore>> CampaignMostSkillpoints { get; set; }
 }

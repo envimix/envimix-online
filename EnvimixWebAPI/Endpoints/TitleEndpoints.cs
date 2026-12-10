@@ -1001,6 +1001,9 @@ public static class TitleEndpoints
         var playerEnvimixCombinationSkillpoints = new Dictionary<string, Dictionary<string, int>>();
         var playerDefaultCarCombinationSkillpoints = new Dictionary<string, Dictionary<string, int>>();
 
+        // all counted cars together (Envimix and the default car), keyed by campaign name
+        var playerCampaignSkillpoints = new Dictionary<string, Dictionary<string, int>>();
+
         foreach (var validation in validations)
         {
             if ((!hasDefaultCar && validation.IsDefaultCar()) || TitleIds.IsCarExcludedFromStats(titleId, validation.CarId))
@@ -1028,6 +1031,12 @@ public static class TitleEndpoints
                 playerEnvimixCombinationSkillpoints[combinationKey] = ecombSkillpoints = [];
             }
 
+            var campaignName = validation.Map.Campaign?.Name ?? "";
+            if (!playerCampaignSkillpoints.TryGetValue(campaignName, out var campaignSkillpoints))
+            {
+                playerCampaignSkillpoints[campaignName] = campaignSkillpoints = [];
+            }
+
             var worstRanks = timeLoginPairs
                 .Select((x, idx) => new { x.Time, Rank = idx + 1 })
                 .GroupBy(x => x.Time)
@@ -1041,6 +1050,8 @@ public static class TitleEndpoints
                 var rank = worstRanks[time];
 
                 var loginSkillpoints = (int)Math.Ceiling((totalRecordCount - rank) * 100f / rank);
+
+                campaignSkillpoints[login] = campaignSkillpoints.GetValueOrDefault(login) + loginSkillpoints;
 
                 if (isDefaultCar)
                 {
@@ -1150,10 +1161,25 @@ public static class TitleEndpoints
                     .ToList()
             );
 
+        var campaignMostSkillpoints = playerCampaignSkillpoints
+            .ToDictionary(
+                kvp => kvp.Key,
+                kvp => kvp.Value
+                    .OrderByDescending(x => x.Value)
+                    .ThenBy(x => x.Key)
+                    .Select(x => new PlayerScore
+                    {
+                        Login = x.Key,
+                        Score = x.Value
+                    })
+                    .ToList()
+            );
+
         var calculationElapsed = Stopwatch.GetElapsedTime(calculationStartTimestamp);
 
         return TypedResults.Ok(new SkillpointStats
         {
+            CampaignMostSkillpoints = campaignMostSkillpoints,
             EnvimixMostSkillpoints = envimixMostSkillpoints,
             DefaultCarMostSkillpoints = defaultCarMostSkillpoints,
             GlobalMostSkillpoints = globalMostSkillpoints,
@@ -1187,6 +1213,9 @@ public static class TitleEndpoints
         var playerEnvimixCombinationActivityPoints = new Dictionary<string, Dictionary<string, int>>();
         var playerDefaultCarCombinationActivityPoints = new Dictionary<string, Dictionary<string, int>>();
 
+        // all counted cars together (Envimix and the default car), keyed by campaign name
+        var playerCampaignActivityPoints = new Dictionary<string, Dictionary<string, int>>();
+
         foreach (var validation in validations)
         {
             if ((!hasDefaultCar && validation.IsDefaultCar()) || TitleIds.IsCarExcludedFromStats(titleId, validation.CarId))
@@ -1216,6 +1245,11 @@ public static class TitleEndpoints
 
             var campaignName = validation.Map.Campaign?.Name;
 
+            if (!playerCampaignActivityPoints.TryGetValue(campaignName ?? "", out var campaignActivityPoints))
+            {
+                playerCampaignActivityPoints[campaignName ?? ""] = campaignActivityPoints = [];
+            }
+
             DateTimeOffset? campaignRelease;
             if (campaignName is not null && campaignReleases.TryGetValue(campaignName, out var campaignReleaseDateTime))
             {
@@ -1242,6 +1276,8 @@ public static class TitleEndpoints
                     var extraActivityPoints = (int)Math.Round(100 + validationAge / 86400f * 10);
                     activityPoints += extraActivityPoints;
                 }
+
+                campaignActivityPoints[login] = campaignActivityPoints.GetValueOrDefault(login) + activityPoints;
 
                 if (isDefaultCar)
                 {
@@ -1351,10 +1387,25 @@ public static class TitleEndpoints
                     .ToList()
             );
 
+        var campaignMostActivityPoints = playerCampaignActivityPoints
+            .ToDictionary(
+                kvp => kvp.Key,
+                kvp => kvp.Value
+                    .OrderByDescending(x => x.Value)
+                    .ThenBy(x => x.Key)
+                    .Select(x => new PlayerScore
+                    {
+                        Login = x.Key,
+                        Score = x.Value
+                    })
+                    .ToList()
+            );
+
         var calculationElapsed = Stopwatch.GetElapsedTime(calculationStartTimestamp);
 
         return TypedResults.Ok(new ActivityPointStats
         {
+            CampaignMostActivityPoints = campaignMostActivityPoints,
             EnvimixMostActivityPoints = envimixMostActivityPoints,
             DefaultCarMostActivityPoints = defaultCarMostActivityPoints,
             GlobalMostActivityPoints = globalMostActivityPoints,
