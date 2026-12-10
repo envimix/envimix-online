@@ -11,4 +11,5 @@ public sealed class SkillpointStats
     [JsonPropertyName(nameof(DefaultCarCombinationMostSkillpoints))] public required Dictionary<string, List<PlayerScore>> DefaultCarCombinationMostSkillpoints { get; set; }
     [JsonPropertyName(nameof(GlobalCombinationMostSkillpoints))] public required Dictionary<string, List<PlayerScore>> GlobalCombinationMostSkillpoints { get; set; }
     [JsonPropertyName(nameof(CampaignMostSkillpoints))] public required Dictionary<string, List<PlayerScore>> CampaignMostSkillpoints { get; set; }
+    [JsonPropertyName(nameof(MapMostSkillpoints))] public required Dictionary<string, List<PlayerScore>> MapMostSkillpoints { get; set; }
 }

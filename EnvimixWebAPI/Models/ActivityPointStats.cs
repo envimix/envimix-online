@@ -11,4 +11,5 @@ public sealed class ActivityPointStats
     [JsonPropertyName(nameof(DefaultCarCombinationMostActivityPoints))] public required Dictionary<string, List<PlayerScore>> DefaultCarCombinationMostActivityPoints { get; set; }
     [JsonPropertyName(nameof(GlobalCombinationMostActivityPoints))] public required Dictionary<string, List<PlayerScore>> GlobalCombinationMostActivityPoints { get; set; }
     [JsonPropertyName(nameof(CampaignMostActivityPoints))] public required Dictionary<string, List<PlayerScore>> CampaignMostActivityPoints { get; set; }
+    [JsonPropertyName(nameof(MapMostActivityPoints))] public required Dictionary<string, List<PlayerScore>> MapMostActivityPoints { get; set; }
 }
