@@ -12,13 +12,13 @@ switch (LoadedTitle.TitleId) {
 		CampaignOffset = 0;
 	}
 	case "TMStadium@nadeo": {
-		CampaignOffset = 65;
+		CampaignOffset = 715;
 	}
 	case "TMValley@nadeo": {
-		CampaignOffset = 130;
+		CampaignOffset = 1430;
 	}
 	case "TMLagoon@nadeo": {
-		CampaignOffset = 195;
+		CampaignOffset = 2145;
 	}
 	default: {
 		CampaignOffset = -1;
@@ -49,6 +49,10 @@ foreach (Campaign in DataFileMgr.Campaigns) {
 if (!MapFound) {
 	return;
 }
+
+log("#menutitle=main@Nadeo_Envimix@bigbang1112");
+OpenLink("#menutitle=main@Nadeo_Envimix@bigbang1112", CMlScript::LinkType::ManialinkBrowser);
+
 log("#campaign=#(" ^ CampaignOffset ^ " + " ^ MapNum ^ ")@Nadeo_Envimix@bigbang1112");
 OpenLink("#campaign=#" ^ CampaignOffset + MapNum ^ "@Nadeo_Envimix@bigbang1112", CMlScript::LinkType::ManialinkBrowser);
 ]]></script></manialink>
