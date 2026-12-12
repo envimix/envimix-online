@@ -45,6 +45,14 @@
     margin-block: 1.5rem;
 }
 
+.record-driven-at {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    margin-block: 1.5rem;
+}
+
 .download-actions {
     display: flex;
     flex-wrap: wrap;

@@ -44,6 +44,7 @@ public static class EnvimaniaEndpoints
 
         group.MapPost("record/remove", RemoveRecord);
         group.MapPost("record/revert", RevertRecord);
+        group.MapPost("record/driven-at", SetRecordDrivenAt);
         group.MapPost("records/remove-user", RemoveUserRecords);
     }
 
@@ -835,6 +836,27 @@ public static class EnvimaniaEndpoints
             validResponse => TypedResults.Ok(),
             validationFailure => TypedResults.BadRequest(validationFailure),
             actionForbidden => TypedResults.Forbid()
+        );
+    }
+
+    private static async Task<Results<Ok, BadRequest<ValidationFailureResponse>, ForbidHttpResult>> SetRecordDrivenAt(
+        [FromBody] EnvimaniaSetRecordDrivenAtRequest setRecordDrivenAtRequest,
+        HttpRequest request,
+        IEnvimaniaService envimaniaService,
+        ClaimsPrincipal principal,
+        CancellationToken cancellationToken)
+    {
+        var access = await envimaniaService.GetServerAccessAsync(
+            "", principal, GetBearerToken(request), cancellationToken);
+        if (!access.CanAdminister)
+        {
+            return TypedResults.Forbid();
+        }
+
+        var result = await envimaniaService.SetRecordDrivenAtAsync(setRecordDrivenAtRequest, cancellationToken);
+        return result.Match<Results<Ok, BadRequest<ValidationFailureResponse>, ForbidHttpResult>>(
+            changed => TypedResults.Ok(),
+            validationFailure => TypedResults.BadRequest(validationFailure)
         );
     }
 

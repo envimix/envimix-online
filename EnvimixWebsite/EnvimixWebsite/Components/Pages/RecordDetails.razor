@@ -154,6 +154,21 @@
                 <input type="hidden" name="time" value="@record.Time" />
                 <ReuButton type="submit">@(record.Removed ? "Restore" : "Remove")</ReuButton>
             </form>
+
+            <form class="record-driven-at" method="post" action="/records/driven-at" onsubmit="return confirm('Change when this record was driven?');">
+                <AntiforgeryToken />
+                <input type="hidden" name="mapUid" value="@record.MapUid" />
+                <input type="hidden" name="login" value="@record.UserLogin" />
+                <input type="hidden" name="carId" value="@record.Car" />
+                <input type="hidden" name="gravity" value="@record.Gravity" />
+                <input type="hidden" name="laps" value="@record.Laps" />
+                <input type="hidden" name="time" value="@record.Time" />
+                <label for="record-driven-at">Driven at (UTC)</label>
+                <input id="record-driven-at" name="drivenAt" type="datetime-local" step="1" class="text" required
+                       value="@record.DrivenAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)"
+                       max="@DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss", System.Globalization.CultureInfo.InvariantCulture)" />
+                <ReuButton type="submit">Change driven at</ReuButton>
+            </form>
         }
 
         <h3>Checkpoints</h3>

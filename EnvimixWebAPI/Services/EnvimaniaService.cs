@@ -109,6 +109,9 @@ public interface IEnvimaniaService
     Task<OneOf<bool, ValidationFailureResponse, ActionForbiddenResponse>>
         RevertRecordAsync(EnvimaniaRemoveRecordRequest revertRecordRequest, CancellationToken cancellationToken);
 
+    Task<OneOf<bool, ValidationFailureResponse>>
+        SetRecordDrivenAtAsync(EnvimaniaSetRecordDrivenAtRequest request, CancellationToken cancellationToken);
+
     Task<OneOf<EnvimaniaServerOperationResponse, ValidationFailureResponse>>
         RemoveUserRecordsAsync(EnvimaniaRemoveUserRecordsRequest request, CancellationToken cancellationToken);
 
@@ -2002,6 +2005,49 @@ public sealed class EnvimaniaService(
         {
             await outputCache.EvictByTagAsync("title-stats", cancellationToken);
             await hybridCache.RemoveAsync(CacheHelper.GetMapRecordsKey(revertRecordRequest.MapUid, revertRecordRequest.CarId, revertRecordRequest.Gravity, revertRecordRequest.Laps, "World"), cancellationToken);
+            await hybridCache.RemoveByTagAsync(CacheHelper.GetValidationsTag(record.Map.TitlePackId), CancellationToken.None);
+            await hybridCache.RemoveAsync($"PlayerRecordsByTitleId_{record.Map.TitlePackId}", CancellationToken.None);
+        }
+
+        return hasChanges;
+    }
+
+    public async Task<OneOf<bool, ValidationFailureResponse>> SetRecordDrivenAtAsync(EnvimaniaSetRecordDrivenAtRequest request, CancellationToken cancellationToken)
+    {
+        if (request.DrivenAt > DateTimeOffset.UtcNow)
+        {
+            return new ValidationFailureResponse("Driven at cannot be in the future");
+        }
+
+        // same pick as the record page: the latest driven of the matching records
+        var record = await db.Records
+            .Include(x => x.Map)
+            .Where(x => x.UserId == request.Login
+                && x.MapId == request.MapUid
+                && x.CarId == request.CarId
+                && x.Gravity == request.Gravity
+                && x.Laps == request.Laps
+                && x.Time == request.Time)
+            .OrderByDescending(x => x.DrivenAt)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (record is null)
+        {
+            return new ValidationFailureResponse("Record not found");
+        }
+
+        var previousDrivenAt = record.DrivenAt;
+        record.DrivenAt = request.DrivenAt.ToUniversalTime();
+
+        var hasChanges = await db.SaveChangesAsync(cancellationToken) > 0;
+
+        if (hasChanges)
+        {
+            logger.LogInformation("Changed driven at of record {RecordId} from {PreviousDrivenAt} to {DrivenAt}.",
+                record.Id, previousDrivenAt, record.DrivenAt);
+
+            await outputCache.EvictByTagAsync("title-stats", cancellationToken);
+            await hybridCache.RemoveAsync(CacheHelper.GetMapRecordsKey(request.MapUid, request.CarId, request.Gravity, request.Laps, "World"), cancellationToken);
             await hybridCache.RemoveByTagAsync(CacheHelper.GetValidationsTag(record.Map.TitlePackId), CancellationToken.None);
             await hybridCache.RemoveAsync($"PlayerRecordsByTitleId_{record.Map.TitlePackId}", CancellationToken.None);
         }

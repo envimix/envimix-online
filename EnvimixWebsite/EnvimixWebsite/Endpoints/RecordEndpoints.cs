@@ -13,6 +13,25 @@ internal static class RecordEndpoints
             .RequireAuthorization(Policies.AdminPolicy);
         app.MapPost("/records/remove-user", RemoveUserRecords)
             .RequireAuthorization(Policies.AdminPolicy);
+        app.MapPost("/records/driven-at", SetRecordDrivenAt)
+            .RequireAuthorization(Policies.AdminPolicy);
+    }
+
+    private static async Task<IResult> SetRecordDrivenAt(
+        [FromForm] string mapUid,
+        [FromForm] string login,
+        [FromForm] string carId,
+        [FromForm] int gravity,
+        [FromForm] int laps,
+        [FromForm] int time,
+        [FromForm] DateTime drivenAt,
+        IEnvimixService envimixService,
+        CancellationToken cancellationToken)
+    {
+        // the form's datetime-local input is in UTC
+        var drivenAtUtc = new DateTimeOffset(DateTime.SpecifyKind(drivenAt, DateTimeKind.Utc));
+        await envimixService.SetRecordDrivenAtAsync(mapUid, login, carId, gravity, laps, time, drivenAtUtc, cancellationToken);
+        return TypedResults.LocalRedirect($"/records/{Uri.EscapeDataString(mapUid)}/{Uri.EscapeDataString(carId)}/{Uri.EscapeDataString(login)}/{time}");
     }
 
     private static async Task<IResult> RemoveUserRecords(

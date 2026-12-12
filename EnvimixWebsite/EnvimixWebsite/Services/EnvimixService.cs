@@ -15,6 +15,7 @@ public interface IEnvimixService
     Task UnbanServerAsync(string serverLogin, CancellationToken cancellationToken = default);
     Task RemoveRecordAsync(string mapUid, string login, string carId, int gravity, int laps, int time, CancellationToken cancellationToken = default);
     Task RevertRecordAsync(string mapUid, string login, string carId, int gravity, int laps, int time, CancellationToken cancellationToken = default);
+    Task SetRecordDrivenAtAsync(string mapUid, string login, string carId, int gravity, int laps, int time, DateTimeOffset drivenAt, CancellationToken cancellationToken = default);
     Task RemoveUserRecordsAsync(string login, CancellationToken cancellationToken = default);
     Task SetUnreleasedAccessAsync(string login, bool enabled, CancellationToken cancellationToken = default);
     Task<HashSet<string>> GetRegisteredServersAsync(IEnumerable<string> serverLogins, CancellationToken cancellationToken = default);
@@ -157,6 +158,29 @@ public sealed class EnvimixService(
             $"{config["EnvimixApi"]}/envimania/record/revert")
         {
             Content = JsonContent.Create(new { MapUid = mapUid, Login = login, CarId = carId, Gravity = gravity, Laps = laps, Time = time })
+        };
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accessToken);
+
+        using var response = await httpClient.SendAsync(request, cancellationToken);
+        response.EnsureSuccessStatusCode();
+    }
+
+    public async Task SetRecordDrivenAtAsync(
+        string mapUid,
+        string login,
+        string carId,
+        int gravity,
+        int laps,
+        int time,
+        DateTimeOffset drivenAt,
+        CancellationToken cancellationToken = default)
+    {
+        var accessToken = await GetAccessTokenAsync();
+        using var request = new HttpRequestMessage(
+            HttpMethod.Post,
+            $"{config["EnvimixApi"]}/envimania/record/driven-at")
+        {
+            Content = JsonContent.Create(new { MapUid = mapUid, Login = login, CarId = carId, Gravity = gravity, Laps = laps, Time = time, DrivenAt = drivenAt })
         };
         request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", accessToken);
 
