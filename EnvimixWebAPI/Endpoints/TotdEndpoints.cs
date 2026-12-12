@@ -14,24 +14,13 @@ public static class TotdEndpoints
         group.MapGet("{titleId}", Totd);
     }
 
-    private static async Task<Results<Ok<TotdInfo>, ContentHttpResult, NotFound>> Totd(
+    private static async Task<Results<Ok<TotdInfo>, NotFound>> Totd(
         string titleId,
-        int? version,
         ITotdService totdService,
         ITitleService titleService,
         HybridCache hybridCache,
         CancellationToken cancellationToken)
     {
-        if (titleId == "Nadeo_Envimix@bigbang1112" && (version ?? 1) < 2)
-        {
-            var xml = await hybridCache.GetOrCreateAsync("TotdXml_Nadeo_Envimix@bigbang1112", _ =>
-            {
-                return ValueTask.FromResult(TotdService.GetOldMapXml(titleId));
-            }, new() { Expiration = DateTime.UtcNow.Date.AddDays(1) - DateTime.UtcNow }, cancellationToken: cancellationToken); 
-
-            return TypedResults.Content(xml, "application/xml");
-        }
-
         var totd = await hybridCache.GetOrCreateAsync($"Totd_{titleId}", async _ =>
         {
             var titleReleaseDate = await titleService.GetTitleReleaseDateAsync(titleId, cancellationToken);
