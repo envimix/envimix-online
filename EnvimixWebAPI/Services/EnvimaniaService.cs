@@ -1716,12 +1716,27 @@ public sealed class EnvimaniaService(
             .AsNoTracking()
             .ToListAsync(cancellationToken);
 
+        // each player's best record that isn't removed; admins also get the best removed record when it is better, so it can be restored,
+        // but it must not take the place of the valid record, which is then the player's record for everyone
         var filteredRecords = allRecords
             .GroupBy(x => x.User.Id)
-            .Select(g => g
-                .OrderBy(x => x.Time)
-                .ThenBy(x => x.DrivenAt)
-                .First())
+            .SelectMany(g =>
+            {
+                var ordered = g.OrderBy(x => x.Time).ThenBy(x => x.DrivenAt).ToList();
+                var bestIndex = ordered.FindIndex(x => !x.Removed);
+                var bestRemovedIndex = ordered.FindIndex(x => x.Removed);
+
+                var records = new List<RecordEntity>();
+                if (bestRemovedIndex != -1 && (bestIndex == -1 || bestRemovedIndex < bestIndex))
+                {
+                    records.Add(ordered[bestRemovedIndex]);
+                }
+                if (bestIndex != -1)
+                {
+                    records.Add(ordered[bestIndex]);
+                }
+                return records;
+            })
             .OrderBy(x => x.Time)
             .ThenBy(x => x.DrivenAt)
             //.Take(20) // why not load all records afterall lol
@@ -1785,14 +1800,9 @@ public sealed class EnvimaniaService(
             Removed = validation.Removed
         }];
 
-        var skillpoints = allRecords
-            .GroupBy(x => x.User.Id)
-            .Select(g => g
-                .OrderBy(x => x.Time)
-                .ThenBy(x => x.DrivenAt)
-                .First())
-            .OrderBy(x => x.Time)
-            .ThenBy(x => x.DrivenAt)
+        // removed records don't count, so admins get the same points as everyone else
+        var skillpoints = filteredRecords
+            .Where(x => !x.Removed)
             .GroupBy(x => x.Time)
             .SelectMany(g => new[] { g.Key, g.Count() })
             .ToArray();
