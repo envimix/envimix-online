@@ -347,14 +347,14 @@
         @if (canAdminister)
         {
             <section class="historic-records" aria-labelledby="historic-records-heading">
-                <h3 id="historic-records-heading">Historic records</h3>
+                <h3 id="historic-records-heading">Add records</h3>
                 <p>
-                    Back-fills a player's older records. A historic record has to be slower than the player's personal best
-                    with the same car, gravity and laps, and driven before it, so the player needs a record there already.
+                    Adds a player's record that was never submitted. A record slower than the player's personal best with the same car,
+                    gravity and laps has to be driven before it, a faster one after it. New validations and world records are announced on Discord.
                 </p>
 
                 <div class="historic-record-panel">
-                    <h4>Import a historic record replay</h4>
+                    <h4>Import a record replay</h4>
                     <label for="historic-replay-gravity">Gravity (default 0)</label>
                     <input id="historic-replay-gravity" type="number" class="text" @bind="historicReplayGravity" />
                     <label for="historic-replay-driven-at">Driven at (UTC)</label>
@@ -376,7 +376,7 @@
                 @if (recordsPage?.Car is { } historicCar)
                 {
                     <form class="historic-record-panel" @onsubmit="AddHistoricRecordAsync">
-                        <h4>Add a historic record</h4>
+                        <h4>Add a record</h4>
                         <p>Without a replay, with <CarDisplay CarId="@historicCar" Linked="false" />. The record has no checkpoints, only its finish time.</p>
                         <label for="historic-record-login">Player login</label>
                         <input id="historic-record-login" class="text" required autocomplete="off" @bind="historicRecordLogin" />
@@ -645,7 +645,7 @@
         try
         {
             await EnvimixService.ImportHistoricRecordReplayAsync(MapUid, file.Stream, file.FileName, AsUtc(drivenAt), historicReplayGravity);
-            historicReplayMessage = "Historic record imported.";
+            historicReplayMessage = "Record imported.";
             await LoadRecordsAsync(recordsPage?.Car, recordsPage?.Page ?? 1, updateUrl: false);
         }
         catch (Exception ex)
@@ -693,7 +693,7 @@
                 ShouldShowLaps(map.Laps) ? historicRecordLaps : null,
                 time,
                 AsUtc(drivenAt));
-            historicRecordMessage = $"Historic record of {FormatTime(time)} added.";
+            historicRecordMessage = $"Record of {FormatTime(time)} added.";
             historicRecordTime = "";
             historicRecordDrivenAtUtc = null;
             await LoadRecordsAsync(car, recordsPage.Page, updateUrl: false);

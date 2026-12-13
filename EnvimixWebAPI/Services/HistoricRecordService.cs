@@ -1,16 +1,20 @@
 using EnvimixWebAPI.Entities;
+using EnvimixWebAPI.Extensions;
+using EnvimixWebAPI.Models;
 using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
 using System.Data;
+using System.Threading.Channels;
 using TmEssentials;
 
 namespace EnvimixWebAPI.Services;
 
 /// <summary>
-/// Admin back-filling of a player's older, slower records on a combination they already have records on.
-/// A historic record has to be slower than the player's personal best and driven before it, either before all of
-/// the player's records or between them. It never replaces the personal best.
+/// Admin adding of a player's records that were never submitted, on one combination (car, gravity, laps).
+/// A record slower than the player's personal best has to be driven before it, a faster one after it.
+/// A faster one (or the player's first) becomes the personal best and is announced like a live submission
+/// when it validates the combination or beats its world record.
 /// </summary>
 public interface IHistoricRecordService
 {
@@ -30,6 +34,8 @@ public sealed class HistoricRecordService(
     IModService modService,
     IOutputCacheStore outputCache,
     HybridCache hybridCache,
+    Channel<ValidationWebhookDispatch> validationWebhookChannel,
+    Channel<WorldRecordWebhookDispatch> worldRecordWebhookChannel,
     ILogger<HistoricRecordService> logger) : IHistoricRecordService
 {
     public async Task<string?> ImportReplayAsync(string mapUid, Stream replayStream, DateTimeOffset drivenAt, int gravity, CancellationToken cancellationToken)
@@ -98,7 +104,9 @@ public sealed class HistoricRecordService(
             return "Driven at cannot be in the future.";
         }
 
-        var map = await db.Maps.FirstOrDefaultAsync(x => x.Id == mapUid, cancellationToken);
+        var map = await db.Maps
+            .Include(x => x.Campaign)
+            .FirstOrDefaultAsync(x => x.Id == mapUid, cancellationToken);
         if (map is null)
         {
             return "Map not found.";
@@ -118,23 +126,31 @@ public sealed class HistoricRecordService(
             .Select(x => new { x.Time, x.DrivenAt })
             .ToArrayAsync(cancellationToken);
 
-        if (playerRecords.Length == 0)
+        // without a record of the player yet, the record is their first one, so a newer one
+        var isNewer = true;
+        if (playerRecords.Length > 0)
         {
-            return $"{login} has no record with {carId} on this map (gravity {gravity}, {recordLaps} laps) yet.";
-        }
+            var personalBest = playerRecords
+                .OrderBy(x => x.Time)
+                .ThenBy(x => x.DrivenAt)
+                .First();
 
-        var personalBest = playerRecords
-            .OrderBy(x => x.Time)
-            .ThenBy(x => x.DrivenAt)
-            .First();
-        if (time <= personalBest.Time)
-        {
-            return $"A historic record has to be slower than the player's personal best on this combination, {new TimeInt32(personalBest.Time)}.";
-        }
+            if (time == personalBest.Time)
+            {
+                return $"The record has to be slower or faster than the player's personal best on this combination, {new TimeInt32(personalBest.Time)}.";
+            }
 
-        if (drivenAt >= personalBest.DrivenAt)
-        {
-            return $"A historic record has to be driven before the player's personal best on this combination, driven at {personalBest.DrivenAt.UtcDateTime:yyyy-MM-dd HH:mm:ss} UTC.";
+            isNewer = time < personalBest.Time;
+
+            if (isNewer && drivenAt <= personalBest.DrivenAt)
+            {
+                return $"A record faster than the player's personal best on this combination has to be driven after it, driven at {personalBest.DrivenAt.UtcDateTime:yyyy-MM-dd HH:mm:ss} UTC.";
+            }
+
+            if (!isNewer && drivenAt >= personalBest.DrivenAt)
+            {
+                return $"A record slower than the player's personal best on this combination has to be driven before it, driven at {personalBest.DrivenAt.UtcDateTime:yyyy-MM-dd HH:mm:ss} UTC.";
+            }
         }
 
         if (playerRecords.Any(x => x.Time == time && x.DrivenAt == drivenAt))
@@ -142,7 +158,26 @@ public sealed class HistoricRecordService(
             return "The player already has this record.";
         }
 
-        var user = await db.Users.FirstAsync(x => x.Id == login, cancellationToken);
+        var user = await db.Users.FirstOrDefaultAsync(x => x.Id == login, cancellationToken);
+        if (user is null)
+        {
+            return $"{login} is not registered in Envimix.";
+        }
+
+        // read before the record is added, as the live submissions do
+        var currentWorldRecord = isNewer
+            ? await db.Records
+                .Include(x => x.User)
+                .Include(x => x.Car)
+                .Include(x => x.Map)
+                .Where(x => x.MapId == mapUid
+                    && x.CarId == carId
+                    && x.Gravity == gravity
+                    && x.Laps == recordLaps
+                    && !x.Removed)
+                .OrderBy(x => x.Time)
+                .FirstOrDefaultAsync(cancellationToken)
+            : null;
 
         var record = new RecordEntity
         {
@@ -186,11 +221,51 @@ public sealed class HistoricRecordService(
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            logger.LogWarning(ex, "Could not clear record caches after adding historic record {RecordId}.", record.Id);
+            logger.LogWarning(ex, "Could not clear record caches after adding record {RecordId}.", record.Id);
         }
 
-        logger.LogInformation("Added historic record {RecordId} ({Source}) for player {PlayerLogin} on map {MapUid} with car {CarId}: {Time}ms driven at {DrivenAt}.",
+        logger.LogInformation("Added record {RecordId} ({Source}) for player {PlayerLogin} on map {MapUid} with car {CarId}: {Time}ms driven at {DrivenAt}.",
             record.Id, replayRecord is null ? "manual" : "replay", login, mapUid, carId, time, drivenAt);
+
+        if (isNewer)
+        {
+            await DispatchWebhookAsync(record, currentWorldRecord);
+        }
+
         return null;
+    }
+
+    /// <summary>
+    /// Announces a newer record that validates the combination or beats its world record, under the same rules as live submissions.
+    /// </summary>
+    private async Task DispatchWebhookAsync(RecordEntity record, RecordEntity? currentWorldRecord)
+    {
+        var map = record.Map;
+        var hasDefaultLapCount = map.Laps > 0;
+        var hasDifferentLapCount = hasDefaultLapCount && record.Laps != map.Laps;
+        var isValidation = currentWorldRecord is null && hasDefaultLapCount && !hasDifferentLapCount;
+
+        try
+        {
+            if (isValidation)
+            {
+                logger.LogInformation("Added record {RecordId} validates map {MapUid} with car {CarId}.", record.Id, map.Id, record.CarId);
+                await validationWebhookChannel.Writer.WriteAsync(new ValidationWebhookDispatch(map, record.CarId, record.Gravity, record.Laps), CancellationToken.None);
+            }
+            else if (hasDefaultLapCount
+                && (!hasDifferentLapCount || record.Laps == 1)
+                && (currentWorldRecord is null || record.Time < currentWorldRecord.Time)
+                && map.Campaign is not null
+                && map.Campaign.IsReleased(DateTimeOffset.UtcNow))
+            {
+                logger.LogInformation("Added record {RecordId} is a new world record on map {MapUid} with car {CarId}: {Time}ms (previous WR: {PrevTime}ms).",
+                    record.Id, map.Id, record.CarId, record.Time, currentWorldRecord?.Time);
+                await worldRecordWebhookChannel.Writer.WriteAsync(new WorldRecordWebhookDispatch(record, PrevRecord: currentWorldRecord), CancellationToken.None);
+            }
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Could not dispatch the webhook of added record {RecordId}.", record.Id);
+        }
     }
 }

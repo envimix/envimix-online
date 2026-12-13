@@ -36,7 +36,7 @@ public static class MapEndpoints
     }
 
     /// <summary>
-    /// Imports an older, slower record of a player from a replay. Admins only. See <see cref="IHistoricRecordService"/>.
+    /// Imports a record of a player from a replay. Admins only. See <see cref="IHistoricRecordService"/>.
     /// </summary>
     private static async Task<IResult> ImportHistoricRecordReplay(
         string mapUid,
@@ -76,7 +76,7 @@ public static class MapEndpoints
     }
 
     /// <summary>
-    /// Adds an older, slower record of a player without a replay. Admins only. See <see cref="IHistoricRecordService"/>.
+    /// Adds a record of a player without a replay. Admins only. See <see cref="IHistoricRecordService"/>.
     /// </summary>
     private static async Task<IResult> AddHistoricRecord(
         string mapUid,
