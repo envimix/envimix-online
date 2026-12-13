@@ -1,6 +1,8 @@
 using EnvimixWebAPI.Models;
+using EnvimixWebAPI.Services;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Claims;
 
 namespace EnvimixWebAPI.Endpoints;
 
@@ -15,6 +17,9 @@ public static class CarEndpoints
     private static async Task<Results<Ok<CarInfo>, NotFound>> GetCar(
         string carId,
         AppDbContext db,
+        IEnvimaniaService envimaniaService,
+        ClaimsPrincipal principal,
+        HttpRequest request,
         CancellationToken cancellationToken)
     {
         var carExists = await db.Cars.AnyAsync(x => x.Id == carId, cancellationToken);
@@ -23,7 +28,10 @@ public static class CarEndpoints
             return TypedResults.NotFound();
         }
 
-        var recordsQuery = db.Records.Where(x => x.CarId == carId);
+        // only admins see removed records
+        var isAdmin = await envimaniaService.HasAdminAccessAsync(principal, EnvimaniaEndpoints.GetBearerToken(request), cancellationToken);
+
+        var recordsQuery = db.Records.Where(x => x.CarId == carId && (isAdmin || !x.Removed));
         var recordCount = await recordsQuery.CountAsync(cancellationToken);
         var playerCount = await recordsQuery.Select(x => x.UserId).Distinct().CountAsync(cancellationToken);
         var records = await RecordEndpoints.GetRecent(recordsQuery, cancellationToken);

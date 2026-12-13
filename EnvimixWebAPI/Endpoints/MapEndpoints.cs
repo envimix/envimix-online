@@ -302,7 +302,11 @@ public static class MapEndpoints
             return TypedResults.NotFound();
         }
 
+        // only admins see removed records
+        var isAdmin = await envimaniaService.HasAdminAccessAsync(principal, EnvimaniaEndpoints.GetBearerToken(request), cancellationToken);
+
         if (!mapInfo.Campaign.IsReleased(DateTimeOffset.UtcNow)
+            && !isAdmin
             && !await envimaniaService.HasUnreleasedAccessAsync(principal, EnvimaniaEndpoints.GetBearerToken(request), cancellationToken))
         {
             return TypedResults.NotFound();
@@ -312,7 +316,7 @@ public static class MapEndpoints
         var includeAllRecords = showAll == true;
         var includeWorldRecordHistory = worldRecordHistory == true;
 
-        var mapRecordsQuery = db.Records.Where(record => record.MapId == mapUid);
+        var mapRecordsQuery = db.Records.Where(record => record.MapId == mapUid && (isAdmin || !record.Removed));
         var worldRecordHistoryQuery = mapRecordsQuery
             .Where(record => !record.Removed && !db.Records.Any(other =>
                 other.MapId == record.MapId
@@ -403,6 +407,7 @@ public static class MapEndpoints
                 other.MapId == record.MapId &&
                 other.CarId == record.CarId &&
                 other.UserId == record.UserId &&
+                (isAdmin || !other.Removed) &&
                 (other.Time < record.Time ||
                     (other.Time == record.Time && other.DrivenAt > record.DrivenAt) ||
                     (other.Time == record.Time && other.DrivenAt == record.DrivenAt && other.Id > record.Id))));

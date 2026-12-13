@@ -25,6 +25,10 @@ public static class PlayerEndpoints
         HttpRequest request,
         CancellationToken cancellationToken)
     {
+        // only admins see removed records and are told who has access to unreleased campaigns
+        var isAdmin = await envimaniaService.HasAdminAccessAsync(
+            principal, EnvimaniaEndpoints.GetBearerToken(request), cancellationToken);
+
         var player = await db.Users
             .Where(x => x.Id == login)
             .Select(x => new
@@ -32,7 +36,7 @@ public static class PlayerEndpoints
                 Login = x.Id,
                 x.Nickname,
                 Zone = x.Zone == null ? null : x.Zone.Name,
-                RecordCount = x.Records.Count,
+                RecordCount = x.Records.Count(record => isAdmin || !record.Removed),
                 x.CanAccessUnreleased
             })
             .FirstOrDefaultAsync(cancellationToken);
@@ -42,12 +46,8 @@ public static class PlayerEndpoints
             return TypedResults.NotFound();
         }
 
-        // only admins are told who has access to unreleased campaigns
-        var isAdmin = await envimaniaService.HasAdminAccessAsync(
-            principal, EnvimaniaEndpoints.GetBearerToken(request), cancellationToken);
-
         var records = await RecordEndpoints.GetRecent(
-            db.Records.Where(x => x.UserId == login), cancellationToken);
+            db.Records.Where(x => x.UserId == login && (isAdmin || !x.Removed)), cancellationToken);
         var opreaxMedalPoints = await GetOpreaxMedalPointsAsync(login, db, mapService, isAdmin, cancellationToken);
 
         return TypedResults.Ok(new PlayerInfo(

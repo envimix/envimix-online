@@ -1,8 +1,10 @@
 using EnvimixWebAPI.Entities;
 using EnvimixWebAPI.Extensions;
 using EnvimixWebAPI.Models;
+using EnvimixWebAPI.Services;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Claims;
 
 namespace EnvimixWebAPI.Endpoints;
 
@@ -20,14 +22,21 @@ public static class RecordEndpoints
         string login,
         int time,
         AppDbContext db,
+        IEnvimaniaService envimaniaService,
+        ClaimsPrincipal principal,
+        HttpRequest request,
         CancellationToken cancellationToken)
     {
+        // only admins see removed records
+        var isAdmin = await envimaniaService.HasAdminAccessAsync(principal, EnvimaniaEndpoints.GetBearerToken(request), cancellationToken);
+
         var record = await ProjectWithId(db.Records
             .Where(x =>
                 x.MapId == mapUid &&
                 x.CarId == car &&
                 x.UserId == login &&
-                x.Time == time)
+                x.Time == time &&
+                (isAdmin || !x.Removed))
             .WhereCampaignReleased(DateTimeOffset.UtcNow)
             .OrderByDescending(x => x.DrivenAt))
             .FirstOrDefaultAsync(cancellationToken);

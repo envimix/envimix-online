@@ -449,12 +449,13 @@ public sealed class EnvimixService(
         CancellationToken cancellationToken = default)
         => GetDetailAsync<RecordInfo>(
             $"records/{Uri.EscapeDataString(mapUid)}/{Uri.EscapeDataString(car)}/{Uri.EscapeDataString(userLogin)}/{time}",
-            cancellationToken);
+            cancellationToken,
+            includeAccessToken: true);
 
     public Task<CarInfo?> GetCarAsync(
         string carId,
         CancellationToken cancellationToken = default)
-        => GetDetailAsync<CarInfo>($"cars/{Uri.EscapeDataString(carId)}", cancellationToken);
+        => GetDetailAsync<CarInfo>($"cars/{Uri.EscapeDataString(carId)}", cancellationToken, includeAccessToken: true);
 
     public async Task<TitleSummaryInfo[]> GetTitlesAsync(CancellationToken cancellationToken = default)
         => await httpClient.GetFromJsonAsync<TitleSummaryInfo[]>(

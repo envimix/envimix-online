@@ -120,7 +120,7 @@ public static class TitleEndpoints
         {
             var recordCount = await db.Records.CountAsync(x => x.TitleId == titleId && !x.Removed, token);
             var playerCount = await db.Records
-                .Where(x => x.TitleId == titleId)
+                .Where(x => x.TitleId == titleId && !x.Removed)
                 .Select(x => x.UserId)
                 .Distinct()
                 .CountAsync(token);

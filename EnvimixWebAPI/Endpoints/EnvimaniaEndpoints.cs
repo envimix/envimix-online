@@ -317,7 +317,7 @@ public static class EnvimaniaEndpoints
 
         var recentSessionIds = recentSessions.Select(x => x.Id).ToArray();
         var playerCounts = await db.Records
-            .Where(x => x.SessionId != null && recentSessionIds.Contains(x.SessionId.Value))
+            .Where(x => x.SessionId != null && recentSessionIds.Contains(x.SessionId.Value) && (access.CanAdminister || !x.Removed))
             .GroupBy(x => x.SessionId)
             .Select(group => new
             {
@@ -401,8 +401,9 @@ public static class EnvimaniaEndpoints
             return TypedResults.NotFound();
         }
 
+        // only admins see removed records
         var records = await db.Records
-            .Where(x => x.SessionId == sessionId)
+            .Where(x => x.SessionId == sessionId && (access.CanAdminister || !x.Removed))
             .OrderBy(x => x.Time)
             .ThenByDescending(x => x.Score)
             .Select(x => new EnvimaniaSessionRecord(
