@@ -396,21 +396,35 @@ public static class MapEndpoints
         car = string.IsNullOrWhiteSpace(car) || !cars.Any(x => x.Id == car)
             ? cars.FirstOrDefault()?.Id
             : car;
-        var totalCount = cars.FirstOrDefault(x => x.Id == car)?.RecordCount ?? 0;
-        var totalPages = Math.Max(1, (int)Math.Ceiling(totalCount / (double)requestedPageSize));
-        var requestedPage = Math.Clamp(page ?? 1, 1, totalPages);
-
         var allRecordsQuery = mapRecordsQuery.Where(x => x.CarId == car);
 
+        // a player's best active record. Admins also get the player's best removed record when it beats that one,
+        // removed records being only in the admin's query
         var bestRecordsQuery = allRecordsQuery
             .Where(record => !db.Records.Any(other =>
                 other.MapId == record.MapId &&
                 other.CarId == record.CarId &&
                 other.UserId == record.UserId &&
-                (isAdmin || !other.Removed) &&
+                other.Removed == record.Removed &&
                 (other.Time < record.Time ||
                     (other.Time == record.Time && other.DrivenAt > record.DrivenAt) ||
-                    (other.Time == record.Time && other.DrivenAt == record.DrivenAt && other.Id > record.Id))));
+                    (other.Time == record.Time && other.DrivenAt == record.DrivenAt && other.Id > record.Id))))
+            .Where(record => !record.Removed || !db.Records.Any(other =>
+                other.MapId == record.MapId &&
+                other.CarId == record.CarId &&
+                other.UserId == record.UserId &&
+                !other.Removed &&
+                other.Time <= record.Time));
+
+        // only active records are ranked, so admins see the same ranks as everyone else
+        var rankedRecordsQuery = bestRecordsQuery.Where(x => !x.Removed);
+
+        // the admin's best records can be more than one per player
+        var totalCount = isAdmin && car is not null && !includeAllRecords && !includeWorldRecordHistory
+            ? await bestRecordsQuery.CountAsync(cancellationToken)
+            : cars.FirstOrDefault(x => x.Id == car)?.RecordCount ?? 0;
+        var totalPages = Math.Max(1, (int)Math.Ceiling(totalCount / (double)requestedPageSize));
+        var requestedPage = Math.Clamp(page ?? 1, 1, totalPages);
 
         var recordsQuery = includeWorldRecordHistory
             ? worldRecordHistoryQuery.Where(record => record.CarId == car)
@@ -437,9 +451,9 @@ public static class MapEndpoints
                     totalCount - (requestedPage - 1) * requestedPageSize - index))
                 .ToArray();
         }
-        else if (includeAllRecords && projectedRecords.Length > 0)
+        else if ((includeAllRecords || isAdmin) && projectedRecords.Length > 0)
         {
-            var rankedRecordIds = await bestRecordsQuery
+            var rankedRecordIds = await rankedRecordsQuery
                 .OrderBy(x => x.Time)
                 .ThenByDescending(x => x.DrivenAt)
                 .ThenByDescending(x => x.Id)
