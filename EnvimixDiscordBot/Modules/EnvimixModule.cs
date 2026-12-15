@@ -16,20 +16,18 @@ public class EnvimixModule : InteractionModuleBase
     {
         private readonly CampaignMaker _campaignMaker;
         private readonly DiscordReporter _discordReporter;
-        private readonly NadeoLiveServices _nls;
         private readonly ILogger<EnvimixModule> _logger;
 
-        public EnvimixGroupModule(CampaignMaker campaignMaker, DiscordReporter discordReporter, NadeoLiveServices nls, ILogger<EnvimixModule> logger)
+        public EnvimixGroupModule(CampaignMaker campaignMaker, DiscordReporter discordReporter, ILogger<EnvimixModule> logger)
         {
             _campaignMaker = campaignMaker;
             _discordReporter = discordReporter;
-            _nls = nls;
             _logger = logger;
         }
 
         [RequireOwner]
         [SlashCommand("new", "Create a new envimix campaign manually.")]
-        public async Task New([Summary("campaign"), Autocomplete(typeof(CampaignAutocompleteHandler))] string campaignId)
+        public async Task New([Summary("campaign", "Club ID and campaign ID (clubId-campaignId), or a Learn campaign ID."), Autocomplete(typeof(CampaignAutocompleteHandler))] string campaignId)
         {
             using var _ = _logger.BeginScope("/envimix new {User}", Context.User.GlobalName);
             _logger.LogInformation("User {User} executed /envimix new", Context.User.GlobalName);
@@ -37,20 +35,28 @@ public class EnvimixModule : InteractionModuleBase
 
             await DeferAsync(ephemeral: true);
 
-            var campaignIdSplit = campaignId.Split('-');
+            var campaignIdSplit = campaignId.Split('-', 2);
+            var clubId = 0;
 
-            if (campaignIdSplit.Length != 2 || !int.TryParse(campaignIdSplit[0], out var clubId) || !int.TryParse(campaignIdSplit[1], out var campId))
+            if (!int.TryParse(campaignIdSplit[^1], out var campId) || campId <= 0
+                || (campaignIdSplit.Length == 2 && (!int.TryParse(campaignIdSplit[0], out clubId) || clubId < 0)))
             {
                 _logger.LogDebug("Invalid campaign ID.");
                 await FollowupAsync("Invalid campaign ID.", ephemeral: true);
                 return;
             }
 
-            var campaign = await _nls.GetClubCampaignAsync(clubId, campId);
+            var campaign = await _campaignMaker.FindSourceCampaignAsync(clubId, campId);
+            if (campaign is null)
+            {
+                _logger.LogWarning("Campaign {CampaignId} not found.", campId);
+                await FollowupAsync("Campaign not found.", ephemeral: true);
+                return;
+            }
 
             _logger.LogDebug("Campaign: {Campaign}", campaign);
 
-            var campaignModel = await _campaignMaker.CreateEnvimixCampaignAsync(campaign.Campaign, Context.User.Id);
+            var campaignModel = await _campaignMaker.CreateEnvimixCampaignAsync(campaign, Context.User.Id);
 
             if (campaignModel is null)
             {

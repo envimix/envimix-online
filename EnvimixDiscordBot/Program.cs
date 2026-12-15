@@ -70,7 +70,7 @@ builder.ConfigureServices((context, services) =>
     services.AddHttpClient<CampaignMaker>().AddStandardResilienceHandler();
     services.AddHttpClient<NadeoLiveServices>().AddStandardResilienceHandler();
     services.AddSingleton<NadeoLiveServices>(
-        provider => new(provider.GetRequiredService<HttpClient>(), new()));
+        provider => new(provider.GetRequiredService<HttpClient>(), new NadeoAPIHandler()));
 
     services.AddMemoryCache();
 

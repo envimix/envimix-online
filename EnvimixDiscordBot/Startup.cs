@@ -64,7 +64,6 @@ internal sealed class Startup : IHostedService
             _nls.AuthorizeAsync(
                 dedicatedServerLogin,
                 dedicatedServerPassword,
-                AuthorizationMethod.DedicatedServer,
                 cancellationToken)
             );
 

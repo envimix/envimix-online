@@ -7,6 +7,7 @@ using System.Text;
 using TmEssentials;
 using Microsoft.Extensions.Logging;
 using System.Collections.Immutable;
+using System.Net;
 
 namespace EnvimixDiscordBot.Services;
 
@@ -47,6 +48,39 @@ public sealed class CampaignMaker
         var latestCampaign = latestCampaignCollection.CampaignList.First();
 
         return await CreateEnvimixCampaignAsync(latestCampaign, submitterId, cancellationToken);
+    }
+
+    internal async Task<Campaign?> FindSourceCampaignAsync(int clubId, int campaignId, CancellationToken cancellationToken = default)
+    {
+        if (clubId > 0)
+        {
+            try
+            {
+                var clubCampaign = await _nls.GetClubCampaignAsync(clubId, campaignId, cancellationToken);
+                return clubCampaign.Campaign;
+            }
+            catch (NadeoAPIResponseException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+            {
+                _logger.LogDebug("Campaign {CampaignId} not found in club {ClubId}; checking Learn campaigns.", campaignId, clubId);
+            }
+        }
+
+        var offset = 0;
+        CampaignCollection page;
+        do
+        {
+            page = await _nls.GetLearnCampaignsAsync(length: 25, offset: offset, cancellationToken: cancellationToken);
+            var campaign = page.CampaignList.FirstOrDefault(x => x.Id == campaignId);
+            if (campaign is not null)
+            {
+                return campaign;
+            }
+
+            offset += page.CampaignList.Count;
+        }
+        while (page.CampaignList.Count > 0 && offset < page.ItemCount);
+
+        return null;
     }
 
     public async Task<CampaignModel?> CreateEnvimixCampaignAsync(Campaign campaign, ulong? submitterId, CancellationToken cancellationToken = default)
