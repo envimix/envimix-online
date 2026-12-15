@@ -16,6 +16,7 @@ USER $APP_UID
 FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:11.0-alpine AS build
 
 COPY EnvimixDiscordBot/. /src
+COPY nuget.config /src/nuget.config
 
 WORKDIR /src
 
