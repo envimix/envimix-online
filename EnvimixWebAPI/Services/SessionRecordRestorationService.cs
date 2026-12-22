@@ -138,7 +138,7 @@ public sealed class SessionRecordRestorationService(
             await hybridCache.RemoveAsync(CacheHelper.GetMapRecordsKey(session.Map.Id, carId, record.Gravity, laps, "World"), cancellationToken);
             if (session.Map.TitlePackId is string titleId)
             {
-                await hybridCache.RemoveAsync($"PlayerRecordsByTitleId_{titleId}", cancellationToken);
+                await hybridCache.RemoveByTagAsync($"PlayerRecordsByTitleId_{titleId}", cancellationToken);
                 await hybridCache.RemoveByTagAsync(CacheHelper.GetValidationsTag(titleId), cancellationToken);
             }
         }

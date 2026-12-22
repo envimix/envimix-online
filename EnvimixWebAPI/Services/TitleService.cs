@@ -1,4 +1,5 @@
 ﻿using EnvimixWebAPI.Entities;
+using EnvimixWebAPI.Extensions;
 using EnvimixWebAPI.Models;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
@@ -19,9 +20,15 @@ public interface ITitleService
     Task<bool> HasDefaultCarAsync(string titleId, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Names of the title's campaigns that have the default car disabled (empty name for the main campaign).
+    /// Ids of the title's campaigns (shared ones included) that have the default car disabled.
+    /// Contains 0 when that applies to the title's maps without a campaign, which belong to its main (unnamed) one.
     /// </summary>
-    Task<HashSet<string>> GetCampaignsWithoutDefaultCarAsync(string titleId, CancellationToken cancellationToken);
+    Task<HashSet<int>> GetCampaignsWithoutDefaultCarAsync(string titleId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// The title itself, followed by primary titles of the campaigns it shares.
+    /// </summary>
+    Task<string[]> GetCampaignTitleIdsAsync(string titleId, CancellationToken cancellationToken);
 
     Task<bool> SubmitTitleAsync(TitleSubmitRequest request, CancellationToken cancellationToken);
     Task<bool> RegisterTitleAsync(TitleRegistrationRequest request, CancellationToken cancellationToken);
@@ -34,11 +41,11 @@ public sealed class TitleService(AppDbContext db, HybridCache cache, ManiaPlanet
     public async Task<TitleReleaseInfo?> GetTitleReleaseInfoAsync(string titleId, ClaimsPrincipal principal, CancellationToken cancellationToken)
     {
         var title = await db.Titles
-            .Include(x => x.Campaigns)
             .Where(x => x.Id == titleId)
             .Select(x => new
             {
                 x.Campaigns,
+                x.ExtraCampaigns,
                 x.ReleasedAt,
                 x.Key
             })
@@ -58,8 +65,11 @@ public sealed class TitleService(AppDbContext db, HybridCache cache, ManiaPlanet
             releasedAt = releasedAt.Value > adminReleaseDate ? adminReleaseDate : releasedAt.Value;
         }*/
 
+        // the title's own campaigns win over shared ones of the same name
         var campaignsReleasedAt = title.Campaigns
+            .Concat(title.ExtraCampaigns)
             .Where(x => x.Name != "")
+            .DistinctBy(x => x.Name)
             .ToDictionary(
                 x => x.Name,
                 x => x.ReleasedAt.HasValue ? x.ReleasedAt.Value.ToUnixTimeSeconds().ToString() : ""
@@ -105,21 +115,44 @@ public sealed class TitleService(AppDbContext db, HybridCache cache, ManiaPlanet
         {
             // campaign maps without a campaign belong to the title's main (unnamed) campaign
             return await db.Maps
-                .Where(x => x.TitlePackId == titleId && x.IsCampaignMap)
-                .AnyAsync(x => !db.Campaigns.Any(c => c.TitlePackId == titleId
-                    && !c.DefaultCarEnabled
-                    && (c.Id == x.CampaignId || (x.CampaignId == null && c.Name == ""))), token);
+                .WhereCampaignMapOfTitle(titleId)
+                .AnyAsync(x => !db.Campaigns.Any(c => !c.DefaultCarEnabled
+                    && (c.Id == x.CampaignId || (x.CampaignId == null && c.TitlePackId == titleId && c.Name == ""))), token);
         }, new() { Expiration = TimeSpan.FromMinutes(5) }, cancellationToken: cancellationToken);
     }
 
-    public async Task<HashSet<string>> GetCampaignsWithoutDefaultCarAsync(string titleId, CancellationToken cancellationToken)
+    public async Task<HashSet<int>> GetCampaignsWithoutDefaultCarAsync(string titleId, CancellationToken cancellationToken)
     {
-        return await cache.GetOrCreateAsync($"CampaignsWithoutDefaultCar_{titleId}", async token =>
+        return await cache.GetOrCreateAsync($"CampaignIdsWithoutDefaultCar_{titleId}", async token =>
         {
-            return await db.Campaigns
-                .Where(x => x.TitlePackId == titleId && !x.DefaultCarEnabled)
-                .Select(x => x.Name)
-                .ToHashSetAsync(token);
+            var campaigns = await db.Campaigns
+                .WhereCampaignOfTitle(titleId)
+                .Where(x => !x.DefaultCarEnabled)
+                .Select(x => new { x.Id, IsOwnMain = x.TitlePackId == titleId && x.Name == "" })
+                .ToListAsync(token);
+
+            var campaignIds = campaigns.Select(x => x.Id).ToHashSet();
+
+            if (campaigns.Any(x => x.IsOwnMain))
+            {
+                campaignIds.Add(0);
+            }
+
+            return campaignIds;
+        }, new() { Expiration = TimeSpan.FromMinutes(5) }, cancellationToken: cancellationToken);
+    }
+
+    public async Task<string[]> GetCampaignTitleIdsAsync(string titleId, CancellationToken cancellationToken)
+    {
+        return await cache.GetOrCreateAsync($"CampaignTitleIds_{titleId}", async token =>
+        {
+            var primaryTitleIds = await db.Campaigns
+                .Where(x => x.TitlePackId != null && x.TitlePackId != titleId && x.ExtraTitles.Any(t => t.Id == titleId))
+                .Select(x => x.TitlePackId!)
+                .Distinct()
+                .ToListAsync(token);
+
+            return (string[])[titleId, .. primaryTitleIds];
         }, new() { Expiration = TimeSpan.FromMinutes(5) }, cancellationToken: cancellationToken);
     }
 

@@ -124,7 +124,7 @@ public interface IEnvimaniaService
 
     Task RestoreRecordsAsync(CancellationToken cancellationToken);
 
-    Task<TotalCombinations> GetTotalCombinationsAsync(string titleId, IReadOnlySet<string> campaignsWithoutDefaultCar, CancellationToken cancellationToken);
+    Task<TotalCombinations> GetTotalCombinationsAsync(string titleId, IReadOnlySet<int> campaignsWithoutDefaultCar, CancellationToken cancellationToken);
     [Obsolete] Task<int> GetPossibleEnvimixCombinationsAsync(string titleId, CancellationToken cancellationToken);
     Task<Dictionary<string, Dictionary<string, (int Time, string Login)[]>>> GetGlobalTimeLoginPairsByTitleId(string titleId, CancellationToken cancellationToken);
     Task<Dictionary<string, Dictionary<string, (int Time, string Login)[]>>> GetEnvimixTimeLoginPairsByTitleId(string titleId, CancellationToken cancellationToken);
@@ -142,6 +142,7 @@ public sealed class EnvimaniaService(
     IZoneService zoneService,
     IModService modService,
     IRatingService ratingService,
+    ITitleService titleService,
     ITokenService tokenService,
     IOutputCacheStore outputCache,
     Channel<ValidationWebhookDispatch> validationWebhookChannel,
@@ -1210,7 +1211,7 @@ public sealed class EnvimaniaService(
 
             // TODO: also loop around the user's zone later
             await hybridCache.RemoveAsync(CacheHelper.GetMapRecordsKey(map.Id, carName, gravity, laps, "World"), cancellationToken);
-            await hybridCache.RemoveAsync($"PlayerRecordsByTitleId_{record.Map.TitlePackId}", CancellationToken.None);
+            await hybridCache.RemoveByTagAsync($"PlayerRecordsByTitleId_{record.Map.TitlePackId}", CancellationToken.None);
 
             // if is validation, enqueue validation notification
             if (isValidation)
@@ -1956,7 +1957,7 @@ public sealed class EnvimaniaService(
             await outputCache.EvictByTagAsync("title-stats", cancellationToken);
             await hybridCache.RemoveAsync(CacheHelper.GetMapRecordsKey(removeRecordRequest.MapUid, removeRecordRequest.CarId, removeRecordRequest.Gravity, removeRecordRequest.Laps, "World"), cancellationToken);
             await hybridCache.RemoveByTagAsync(CacheHelper.GetValidationsTag(record.Map.TitlePackId), CancellationToken.None);
-            await hybridCache.RemoveAsync($"PlayerRecordsByTitleId_{record.Map.TitlePackId}", CancellationToken.None);
+            await hybridCache.RemoveByTagAsync($"PlayerRecordsByTitleId_{record.Map.TitlePackId}", CancellationToken.None);
         }
 
         return hasChanges;
@@ -2016,7 +2017,7 @@ public sealed class EnvimaniaService(
             await outputCache.EvictByTagAsync("title-stats", cancellationToken);
             await hybridCache.RemoveAsync(CacheHelper.GetMapRecordsKey(revertRecordRequest.MapUid, revertRecordRequest.CarId, revertRecordRequest.Gravity, revertRecordRequest.Laps, "World"), cancellationToken);
             await hybridCache.RemoveByTagAsync(CacheHelper.GetValidationsTag(record.Map.TitlePackId), CancellationToken.None);
-            await hybridCache.RemoveAsync($"PlayerRecordsByTitleId_{record.Map.TitlePackId}", CancellationToken.None);
+            await hybridCache.RemoveByTagAsync($"PlayerRecordsByTitleId_{record.Map.TitlePackId}", CancellationToken.None);
         }
 
         return hasChanges;
@@ -2059,7 +2060,7 @@ public sealed class EnvimaniaService(
             await outputCache.EvictByTagAsync("title-stats", cancellationToken);
             await hybridCache.RemoveAsync(CacheHelper.GetMapRecordsKey(request.MapUid, request.CarId, request.Gravity, request.Laps, "World"), cancellationToken);
             await hybridCache.RemoveByTagAsync(CacheHelper.GetValidationsTag(record.Map.TitlePackId), CancellationToken.None);
-            await hybridCache.RemoveAsync($"PlayerRecordsByTitleId_{record.Map.TitlePackId}", CancellationToken.None);
+            await hybridCache.RemoveByTagAsync($"PlayerRecordsByTitleId_{record.Map.TitlePackId}", CancellationToken.None);
         }
 
         return hasChanges;
@@ -2120,7 +2121,7 @@ public sealed class EnvimaniaService(
             foreach (var titlePackId in affected.Select(x => x.TitlePackId).Distinct())
             {
                 await hybridCache.RemoveByTagAsync(CacheHelper.GetValidationsTag(titlePackId), CancellationToken.None);
-                await hybridCache.RemoveAsync($"PlayerRecordsByTitleId_{titlePackId}", CancellationToken.None);
+                await hybridCache.RemoveByTagAsync($"PlayerRecordsByTitleId_{titlePackId}", CancellationToken.None);
             }
         }
 
@@ -2147,17 +2148,20 @@ public sealed class EnvimaniaService(
         using var activity = ActivitySource.StartActivity(nameof(GetValidationsByTitleIdAsync));
         activity?.SetTag("titleId", titleId);
 
+        // records of shared maps clear the tags of their primary title
+        var campaignTitleIds = await titleService.GetCampaignTitleIdsAsync(titleId, cancellationToken);
+
         return await hybridCache.GetOrCreateAsync($"ValidationsByTitleId_{titleId}", async token =>
         {
             return await db.Records
                 .Include(x => x.Map)
                     .ThenInclude(x => x.Campaign)
-                .Where(x => x.Map.TitlePackId == titleId && x.Map.IsCampaignMap && x.Map.Laps > 0 && x.Laps == x.Map.Laps && !x.Removed)
+                .Where(x => (x.Map.TitlePackId == titleId || x.Map.Campaign!.ExtraTitles.Any(t => t.Id == titleId)) && x.Map.IsCampaignMap && x.Map.Laps > 0 && x.Laps == x.Map.Laps && !x.Removed)
                 .GroupBy(x => new { x.MapId, x.Car.Id, x.Gravity, x.Laps })
                 .Select(g => g.OrderBy(x => x.DrivenAt).First())
                 .AsNoTracking()
                 .ToListAsync(token);
-        }, new() { Expiration = TimeSpan.FromDays(1) }, tags: [CacheHelper.GetValidationsTag(titleId)], cancellationToken: cancellationToken);
+        }, new() { Expiration = TimeSpan.FromDays(1) }, tags: campaignTitleIds.Select(CacheHelper.GetValidationsTag), cancellationToken: cancellationToken);
     }
 
     public async Task<RecordEntity?> GetValidationAsync(string mapUid, EnvimaniaRecordFilter filter, CancellationToken cancellationToken)
@@ -2225,6 +2229,9 @@ public sealed class EnvimaniaService(
         using var activity = ActivitySource.StartActivity(nameof(GetPlayerRecordsByTitleIdAsync));
         activity?.SetTag("titleId", titleId);
 
+        // records of shared maps clear the tags of their primary title
+        var campaignTitleIds = await titleService.GetCampaignTitleIdsAsync(titleId, cancellationToken);
+
         var bestRecords = await hybridCache.GetOrCreateAsync($"PlayerRecordsByTitleId_{titleId}", async entry =>
         {
             var bestRecords = new Dictionary<string, (string UserId, string MapId, string CarId, int Gravity, int Laps, int Time, DateTimeOffset DrivenAt)>();
@@ -2234,7 +2241,7 @@ public sealed class EnvimaniaService(
 
             await foreach (var record in db.Records
                 .AsNoTracking()
-                .Where(x => x.Map.TitlePackId == titleId && x.Map.IsCampaignMap && !x.Removed)
+                .Where(x => (x.Map.TitlePackId == titleId || x.Map.Campaign!.ExtraTitles.Any(t => t.Id == titleId)) && x.Map.IsCampaignMap && !x.Removed)
                 .Select(x => new { x.MapId, x.CarId, x.Gravity, x.Laps, x.Time, x.UserId, x.DrivenAt })
                 .AsAsyncEnumerable())
             {
@@ -2255,7 +2262,7 @@ public sealed class EnvimaniaService(
             activity?.SetTag("recordCount", bestRecords.Count);
 
             return bestRecords;
-        }, new() { Expiration = TimeSpan.FromMinutes(10) }, cancellationToken: cancellationToken);
+        }, new() { Expiration = TimeSpan.FromMinutes(10) }, tags: campaignTitleIds.Select(x => $"PlayerRecordsByTitleId_{x}"), cancellationToken: cancellationToken);
 
         using var toLookupActivity = ActivitySource.StartActivity("BuildLookup");
 
@@ -2559,7 +2566,7 @@ public sealed class EnvimaniaService(
         }
     }
 
-    public async Task<TotalCombinations> GetTotalCombinationsAsync(string titleId, IReadOnlySet<string> campaignsWithoutDefaultCar, CancellationToken cancellationToken)
+    public async Task<TotalCombinations> GetTotalCombinationsAsync(string titleId, IReadOnlySet<int> campaignsWithoutDefaultCar, CancellationToken cancellationToken)
     {
         using var activity = ActivitySource.StartActivity(nameof(GetTotalCombinationsAsync));
         activity?.SetTag("titleId", titleId);
@@ -2567,19 +2574,21 @@ public sealed class EnvimaniaService(
         var excludedCarCount = TitleIds.GetStatsExcludedCars(titleId).Count(envimaniaOptions.Value.Car.Contains);
 
         // only the map counts are cached, so that the totals follow excluded cars and campaigns without the default car right away
-        var mapCounts = await hybridCache.GetOrCreateAsync($"MainCampaignMapCounts_{titleId}", async token =>
+        var campaignTitleIds = await titleService.GetCampaignTitleIdsAsync(titleId, cancellationToken);
+        var mapCounts = await hybridCache.GetOrCreateAsync($"MainCampaignIdMapCounts_{titleId}", async token =>
         {
             var mainCampaignNames = TitleIds.GetMainCampaignNames(titleId);
 
             return await db.Maps
-                .Where(x => x.TitlePackId == titleId && x.IsCampaignMap && mainCampaignNames.Contains(x.Campaign!.Name))
-                .GroupBy(x => new { Campaign = x.Campaign!.Name, x.Collection })
-                .Select(g => new CampaignMapCount(g.Key.Campaign, g.Key.Collection, g.Count()))
+                .WhereCampaignMapOfTitle(titleId)
+                .Where(x => mainCampaignNames.Contains(x.Campaign!.Name))
+                .GroupBy(x => new { CampaignId = x.CampaignId!.Value, x.Collection })
+                .Select(g => new CampaignMapCount(g.Key.CampaignId, g.Key.Collection, g.Count()))
                 .ToArrayAsync(token);
-        }, new() { Expiration = TimeSpan.FromDays(1) }, cancellationToken: cancellationToken);
+        }, new() { Expiration = TimeSpan.FromDays(1) }, tags: campaignTitleIds.Select(CacheHelper.GetValidationsTag), cancellationToken: cancellationToken);
 
         var defaultCarMapCounts = mapCounts
-            .Where(x => !campaignsWithoutDefaultCar.Contains(x.Campaign))
+            .Where(x => !campaignsWithoutDefaultCar.Contains(x.CampaignId))
             .ToArray();
 
         var mapCount = mapCounts.Sum(x => x.Count);

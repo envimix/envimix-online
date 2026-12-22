@@ -32,6 +32,7 @@ public sealed class RatingService(
     IUserService userService,
     IMapService mapService,
     IModService modService,
+    ITitleService titleService,
     IOptionsSnapshot<EnvimaniaOptions> envimaniaOptions,
     HybridCache cache,
     ILogger<RatingService> logger) : IRatingService
@@ -137,7 +138,7 @@ public sealed class RatingService(
         // should be always
         if (map is not null)
         {
-            await cache.RemoveAsync($"RatingsByTitleId_{map.TitlePackId}", CancellationToken.None);
+            await cache.RemoveByTagAsync($"RatingsByTitleId_{map.TitlePackId}", CancellationToken.None);
         }
 
         logger.LogInformation("User {user} rated map {mapUid} with car {car} and gravity {gravity} with difficulty '{difficulty}' and quality '{quality}'.",
@@ -247,7 +248,7 @@ public sealed class RatingService(
 
         if (titlePack is not null)
         {
-            await cache.RemoveAsync($"RatingsByTitleId_{titlePack}", CancellationToken.None);
+            await cache.RemoveByTagAsync($"RatingsByTitleId_{titlePack}", CancellationToken.None);
         }
 
         var ratings = new List<FilteredRating>();
@@ -358,13 +359,16 @@ public sealed class RatingService(
         using var activity = ActivitySource.StartActivity(nameof(GetAveragesByTitleIdAsync));
         activity?.SetTag("titleId", titleId);
 
+        // ratings of shared maps clear the tags of their primary title
+        var campaignTitleIds = await titleService.GetCampaignTitleIdsAsync(titleId, cancellationToken);
+
         return await cache.GetOrCreateAsync($"RatingsByTitleId_{titleId}", async token =>
         {
             var cars = envimaniaOptions.Value.Car;
             var gravities = envimaniaOptions.Value.Gravity;
 
             var avgRatings = await db.Ratings
-                .Where(x => x.Map.TitlePackId == titleId
+                .Where(x => (x.Map.TitlePackId == titleId || x.Map.Campaign!.ExtraTitles.Any(t => t.Id == titleId))
                     && x.Map.IsCampaignMap
                     && cars.Contains(x.Car.Id)
                     && ((x.Difficulty != null && x.Difficulty != -1) || (x.Quality != null && x.Quality != -1)))
@@ -410,7 +414,7 @@ public sealed class RatingService(
             }
 
             return ratingsByMap;
-        }, new() { Expiration = TimeSpan.FromHours(3) }, cancellationToken: cancellationToken);
+        }, new() { Expiration = TimeSpan.FromHours(3) }, tags: campaignTitleIds.Select(x => $"RatingsByTitleId_{x}"), cancellationToken: cancellationToken);
     }
 
     public async Task<List<FilteredRating>> GetByUserLoginAsync(string mapUid, string login, CancellationToken cancellationToken)

@@ -17,8 +17,16 @@ public sealed class CampaignEntity
     [StringLength(255)]
     public string? DisplayName { get; set; }
 
+    /// <summary>
+    /// Primary title of the campaign, the first one to submit its maps.
+    /// </summary>
     public TitleEntity? TitlePack { get; set; }
     public string? TitlePackId { get; set; }
+
+    /// <summary>
+    /// Other titles that submitted maps of this campaign. They show the campaign too, but cannot change it.
+    /// </summary>
+    public ICollection<TitleEntity> ExtraTitles { get; set; } = [];
 
     /// <summary>
     /// Position of the campaign within its title, from the order of the last campaign submission.

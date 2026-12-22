@@ -214,7 +214,7 @@ public sealed class HistoricRecordService(
             await hybridCache.RemoveAsync(CacheHelper.GetMapRecordsKey(mapUid, carId, gravity, recordLaps, "World"), cancellationToken);
             if (map.TitlePackId is string titleId)
             {
-                await hybridCache.RemoveAsync($"PlayerRecordsByTitleId_{titleId}", cancellationToken);
+                await hybridCache.RemoveByTagAsync($"PlayerRecordsByTitleId_{titleId}", cancellationToken);
                 // an old enough record becomes the combination's validation
                 await hybridCache.RemoveByTagAsync(CacheHelper.GetValidationsTag(titleId), cancellationToken);
             }

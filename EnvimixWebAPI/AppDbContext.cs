@@ -24,4 +24,21 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
     public DbSet<CampaignEntity> Campaigns { get; set; }
     public DbSet<MapDataEntity> MapData { get; set; }
     public DbSet<MapSecretEntity> MapSecrets { get; set; }
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<CampaignEntity>(campaign =>
+        {
+            campaign.HasOne(x => x.TitlePack)
+                .WithMany(x => x.Campaigns)
+                .HasForeignKey(x => x.TitlePackId);
+
+            campaign.HasMany(x => x.ExtraTitles)
+                .WithMany(x => x.ExtraCampaigns)
+                .UsingEntity("CampaignExtraTitles",
+                    r => r.HasOne(typeof(TitleEntity)).WithMany().HasForeignKey("TitleId"),
+                    l => l.HasOne(typeof(CampaignEntity)).WithMany().HasForeignKey("CampaignId"),
+                    j => j.HasKey("CampaignId", "TitleId"));
+        });
+    }
 }

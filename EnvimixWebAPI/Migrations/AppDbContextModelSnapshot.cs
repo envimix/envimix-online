@@ -22,6 +22,21 @@ namespace EnvimixWebAPI.Migrations
 
             MySqlModelBuilderExtensions.AutoIncrementColumns(modelBuilder);
 
+            modelBuilder.Entity("CampaignExtraTitles", b =>
+                {
+                    b.Property<int>("CampaignId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TitleId")
+                        .HasColumnType("varchar(64)");
+
+                    b.HasKey("CampaignId", "TitleId");
+
+                    b.HasIndex("TitleId");
+
+                    b.ToTable("CampaignExtraTitles");
+                });
+
             modelBuilder.Entity("EnvimixWebAPI.Entities.CampaignEntity", b =>
                 {
                     b.Property<int>("Id")
@@ -753,6 +768,21 @@ namespace EnvimixWebAPI.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("Zones");
+                });
+
+            modelBuilder.Entity("CampaignExtraTitles", b =>
+                {
+                    b.HasOne("EnvimixWebAPI.Entities.CampaignEntity", null)
+                        .WithMany()
+                        .HasForeignKey("CampaignId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("EnvimixWebAPI.Entities.TitleEntity", null)
+                        .WithMany()
+                        .HasForeignKey("TitleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("EnvimixWebAPI.Entities.CampaignEntity", b =>

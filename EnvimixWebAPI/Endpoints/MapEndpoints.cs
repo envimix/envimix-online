@@ -183,17 +183,53 @@ public static class MapEndpoints
             return TypedResults.BadRequest(new ValidationFailureResponse("Default car name cannot exceed 16 characters"));
         }
 
+        var title = await db.Titles.FirstOrDefaultAsync(x => x.Id == request.TitleId, cancellationToken);
+
+        if (title is null)
+        {
+            return TypedResults.BadRequest(new ValidationFailureResponse("Title does not exist"));
+        }
+
         var mapUids = request.Maps.Select(x => x.Uid).ToHashSet();
         var maps = await db.Maps
+            .Include(x => x.Campaign!.ExtraTitles)
             .Where(x => mapUids.Contains(x.Id) || (x.TitlePackId == request.TitleId && x.IsCampaignMap))
             .ToListAsync(cancellationToken);
+
+        // campaign maps of another title stay with that title, this one is only linked to their campaigns
+        var sharedMaps = maps
+            .Where(x => x.IsCampaignMap && x.TitlePackId is not null && x.TitlePackId != request.TitleId)
+            .ToList();
+        var sharedMapUids = sharedMaps.Select(x => x.Id).ToHashSet();
+        var ownMapInfos = request.Maps.Where(x => !sharedMapUids.Contains(x.Uid)).ToList();
+
+        var sharedCampaigns = sharedMaps
+            .Select(x => x.Campaign)
+            .OfType<CampaignEntity>()
+            .ToHashSet();
+
+        foreach (var campaign in sharedCampaigns.Where(x => !x.ExtraTitles.Contains(title)))
+        {
+            campaign.ExtraTitles.Add(title);
+        }
+
+        // unlink campaigns that no longer have any map in the submitted list
+        var linkedCampaigns = await db.Campaigns
+            .Include(x => x.ExtraTitles)
+            .Where(x => x.ExtraTitles.Any(t => t.Id == request.TitleId))
+            .ToListAsync(cancellationToken);
+
+        foreach (var campaign in linkedCampaigns.Where(x => !sharedCampaigns.Contains(x)))
+        {
+            campaign.ExtraTitles.Remove(title);
+        }
 
         var campaigns = await db.Campaigns
             .Where(x => x.TitlePackId == request.TitleId)
             .ToDictionaryAsync(x => x.Name, cancellationToken);
 
         // campaigns are ordered by their first appearance in the submission (the game sends them in title order)
-        var campaignsFromRequest = request.Maps
+        var campaignsFromRequest = ownMapInfos
             .Select(x => x.Campaign)
             .OfType<string>()
             .Distinct()
@@ -218,7 +254,7 @@ public static class MapEndpoints
             campaign.Order = order;
         }
 
-        foreach (var mapInfo in request.Maps)
+        foreach (var mapInfo in ownMapInfos)
         {
             var map = maps.FirstOrDefault(x => x.Id == mapInfo.Uid);
 
@@ -266,7 +302,17 @@ public static class MapEndpoints
 
         await cache.RemoveAsync($"Totd_{request.TitleId}", CancellationToken.None);
         await cache.RemoveAsync($"PossibleEnvimixCombinations_{request.TitleId}", CancellationToken.None);
-        await cache.RemoveByTagAsync(CacheHelper.GetValidationsTag(request.TitleId), CancellationToken.None);
+        await cache.RemoveAsync($"CampaignTitleIds_{request.TitleId}", CancellationToken.None);
+        await cache.RemoveAsync($"CampaignIdsWithoutDefaultCar_{request.TitleId}", CancellationToken.None);
+        await cache.RemoveAsync($"TitleHasDefaultCar_{request.TitleId}", CancellationToken.None);
+        await cache.RemoveByTagAsync(
+            [
+                CacheHelper.GetValidationsTag(request.TitleId),
+                $"PlayerRecordsByTitleId_{request.TitleId}",
+                $"RatingsByTitleId_{request.TitleId}",
+                $"StarsByTitleId_{request.TitleId}",
+                $"StarLoginsByTitleId_{request.TitleId}"
+            ], CancellationToken.None);
 
         return TypedResults.Ok();
     }

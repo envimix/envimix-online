@@ -1,4 +1,5 @@
-﻿using EnvimixWebAPI.Models;
+﻿using EnvimixWebAPI.Extensions;
+using EnvimixWebAPI.Models;
 using Microsoft.EntityFrameworkCore;
 using System.IO.Hashing;
 using System.Text;
@@ -17,7 +18,8 @@ public sealed class TotdService(AppDbContext db) : ITotdService
         var mainCampaignNames = TitleIds.GetMainCampaignNames(titleId);
 
         var mainCampaignMaps = db.Maps
-            .Where(m => m.TitlePackId == titleId && m.IsCampaignMap && mainCampaignNames.Contains(m.Campaign!.Name));
+            .WhereCampaignMapOfTitle(titleId)
+            .Where(m => mainCampaignNames.Contains(m.Campaign!.Name));
 
         var mapCount = await mainCampaignMaps.CountAsync(cancellationToken);
 

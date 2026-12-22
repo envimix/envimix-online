@@ -75,7 +75,7 @@ public static class TitleEndpoints
         }
 
         var now = DateTimeOffset.UtcNow;
-        var mapsQuery = db.Maps.Where(x => x.TitlePackId == titleId && x.IsCampaignMap);
+        var mapsQuery = db.Maps.WhereCampaignMapOfTitle(titleId);
 
         if (!await envimaniaService.HasUnreleasedAccessAsync(principal, EnvimaniaEndpoints.GetBearerToken(request), cancellationToken))
         {
@@ -91,7 +91,9 @@ public static class TitleEndpoints
             .ToListAsync(cancellationToken);
 
         var campaignEntities = (await db.Campaigns
-            .Where(x => x.TitlePackId == titleId)
+            .WhereCampaignOfTitle(titleId)
+            // the title's own campaigns win over shared ones of the same name
+            .OrderByDescending(x => x.TitlePackId == titleId)
             .Select(x => new { x.Name, x.DisplayName, x.Order })
             .ToListAsync(cancellationToken))
             .DistinctBy(x => x.Name)
@@ -170,7 +172,10 @@ public static class TitleEndpoints
 
         var now = DateTimeOffset.UtcNow;
         var campaign = await db.Campaigns
-            .FirstOrDefaultAsync(x => x.TitlePackId == titleId && x.Name == campaignName, cancellationToken);
+            .WhereCampaignOfTitle(titleId)
+            .Where(x => x.Name == campaignName)
+            .OrderByDescending(x => x.TitlePackId == titleId)
+            .FirstOrDefaultAsync(cancellationToken);
 
         if (campaignName != "")
         {
@@ -186,7 +191,7 @@ public static class TitleEndpoints
             }
         }
 
-        var mapsQuery = db.Maps.Where(x => x.TitlePackId == titleId && x.IsCampaignMap);
+        var mapsQuery = db.Maps.WhereCampaignMapOfTitle(titleId);
         mapsQuery = campaignName == ""
             ? mapsQuery.Where(x => x.Campaign == null || x.Campaign.Name == "")
             : mapsQuery.Where(x => x.CampaignId == campaign!.Id);
@@ -236,7 +241,7 @@ public static class TitleEndpoints
         HttpRequest request,
         CancellationToken cancellationToken)
     {
-        var export = await GetValidationsExportAsync(titleId, db, cache, cancellationToken);
+        var export = await GetValidationsExportAsync(titleId, db, titleService, cache, cancellationToken);
         var now = DateTimeOffset.UtcNow;
         var hasUnreleasedAccess = export.Maps.All(x => x.IsReleased(now))
             || await envimaniaService.HasUnreleasedAccessAsync(principal, EnvimaniaEndpoints.GetBearerToken(request), cancellationToken);
@@ -268,7 +273,7 @@ public static class TitleEndpoints
     {
         campaignName ??= "";
 
-        var export = await GetValidationsExportAsync(titleId, db, cache, cancellationToken);
+        var export = await GetValidationsExportAsync(titleId, db, titleService, cache, cancellationToken);
         var maps = export.Maps.Where(x => x.CampaignName == campaignName).ToArray();
 
         if (maps.Length == 0)
@@ -290,13 +295,17 @@ public static class TitleEndpoints
     private static async Task<ValidationsExport> GetValidationsExportAsync(
         string titleId,
         AppDbContext db,
+        ITitleService titleService,
         HybridCache cache,
         CancellationToken cancellationToken)
     {
+        // validations of shared maps clear the tags of their primary title
+        var campaignTitleIds = await titleService.GetCampaignTitleIdsAsync(titleId, cancellationToken);
+
         return await cache.GetOrCreateAsync(CacheHelper.GetValidationsExportKey(titleId), async token =>
         {
             var maps = await db.Maps
-                .Where(x => x.TitlePackId == titleId && x.IsCampaignMap)
+                .WhereCampaignMapOfTitle(titleId)
                 .Select(x => new
                 {
                     x.Id,
@@ -306,6 +315,7 @@ public static class TitleEndpoints
                     x.DefaultCarId,
                     x.AuthorLogin,
                     x.AuthorNickname,
+                    x.CampaignId,
                     CampaignName = x.Campaign == null ? "" : x.Campaign.Name,
                     CampaignOrder = x.Campaign == null ? null : x.Campaign.Order,
                     CampaignReleasedAt = x.Campaign == null ? null : x.Campaign.ReleasedAt
@@ -314,7 +324,7 @@ public static class TitleEndpoints
 
             // same validator as on the map page: the first finish with the map's lap count on normal gravity
             var validators = (await db.Records
-                .Where(x => x.Map.TitlePackId == titleId
+                .Where(x => (x.Map.TitlePackId == titleId || x.Map.Campaign!.ExtraTitles.Any(t => t.Id == titleId))
                     && x.Map.IsCampaignMap
                     && x.Map.Laps > 0
                     && x.Laps == x.Map.Laps
@@ -354,6 +364,7 @@ public static class TitleEndpoints
                         map.Id,
                         string.IsNullOrWhiteSpace(map.Name) ? map.Id : TextFormatter.Deformat(map.Name),
                         map.Collection,
+                        map.CampaignId,
                         map.CampaignName,
                         map.CampaignReleasedAt,
                         defaultCarId,
@@ -362,7 +373,7 @@ public static class TitleEndpoints
                 .ToArray();
 
             return new ValidationsExport(exportMaps);
-        }, new() { Expiration = TimeSpan.FromDays(1) }, tags: [CacheHelper.GetValidationsTag(titleId)], cancellationToken: cancellationToken);
+        }, new() { Expiration = TimeSpan.FromDays(1) }, tags: campaignTitleIds.Select(CacheHelper.GetValidationsTag), cancellationToken: cancellationToken);
     }
 
     private static string FormatValidator(string? nickname, string login)
@@ -374,7 +385,7 @@ public static class TitleEndpoints
     private static FileContentHttpResult CreateValidationsCsvResult(
         IReadOnlyCollection<ValidationsExportMap> maps,
         IEnumerable<string> configuredCars,
-        IReadOnlySet<string> campaignsWithoutDefaultCar,
+        IReadOnlySet<int> campaignsWithoutDefaultCar,
         string fileName)
     {
         // every configured car gets a column, so missing validations show up as empty cells
@@ -391,7 +402,7 @@ public static class TitleEndpoints
         foreach (var map in maps)
         {
             // campaigns with the default car disabled do not showcase its validation, same as on the map page
-            var showDefaultCar = !campaignsWithoutDefaultCar.Contains(map.CampaignName);
+            var showDefaultCar = !campaignsWithoutDefaultCar.Contains(map.CampaignId ?? 0);
             AppendCsvRow(csv, [map.Name, map.Collection, .. cars.Select(car => showDefaultCar || car != map.DefaultCarId
                 ? map.Validators.GetValueOrDefault(car) ?? ""
                 : "")]);
@@ -627,7 +638,7 @@ public static class TitleEndpoints
 
         foreach (var validation in validations)
         {
-            if ((validation.IsDefaultCar() && campaignsWithoutDefaultCar.Contains(validation.Map.Campaign?.Name ?? ""))
+            if ((validation.IsDefaultCar() && campaignsWithoutDefaultCar.Contains(validation.Map.CampaignId ?? 0))
                 || TitleIds.IsCarExcludedFromStats(titleId, validation.CarId))
             {
                 continue;
@@ -983,6 +994,37 @@ public static class TitleEndpoints
         });
     }
 
+    /// <summary>
+    /// Resolves the release date used for point calculation of a validation. Shared maps use the release of their primary title,
+    /// so that they earn the same points in every title (a later release would give negative points to earlier validations).
+    /// </summary>
+    private static async Task<Func<Entities.RecordEntity, DateTimeOffset?>> CreatePointsReleaseDateResolverAsync(
+        string titleId,
+        ITitleService titleService,
+        CancellationToken cancellationToken)
+    {
+        var releases = new Dictionary<string, (DateTimeOffset? Title, Dictionary<string, DateTimeOffset> Campaigns)>();
+
+        foreach (var id in await titleService.GetCampaignTitleIdsAsync(titleId, cancellationToken))
+        {
+            releases[id] = (
+                await titleService.GetTitleReleaseDateAsync(id, cancellationToken),
+                await titleService.GetCampaignReleaseDatesAsync(id, cancellationToken));
+        }
+
+        return validation =>
+        {
+            var mapTitleId = validation.Map.TitlePackId is string id && releases.ContainsKey(id) ? id : titleId;
+            var (titleRelease, campaignReleases) = releases[mapTitleId];
+
+            var campaignRelease = validation.Map.Campaign?.Name is string campaignName && campaignReleases.TryGetValue(campaignName, out var release)
+                ? release
+                : titleRelease;
+
+            return TitleIds.GetPointsReleaseDate(mapTitleId, validation.CarId, campaignRelease);
+        };
+    }
+
     // Adds the points of the player to the area (campaign name or map UID) they were earned in
     private static void AddAreaPoints(Dictionary<string, Dictionary<string, int>> areaPoints, string area, string login, int points)
     {
@@ -1039,7 +1081,7 @@ public static class TitleEndpoints
 
         foreach (var validation in validations)
         {
-            if ((validation.IsDefaultCar() && campaignsWithoutDefaultCar.Contains(validation.Map.Campaign?.Name ?? ""))
+            if ((validation.IsDefaultCar() && campaignsWithoutDefaultCar.Contains(validation.Map.CampaignId ?? 0))
                 || TitleIds.IsCarExcludedFromStats(titleId, validation.CarId))
             {
                 continue;
@@ -1219,8 +1261,7 @@ public static class TitleEndpoints
     {
         var validations = await envimaniaService.GetValidationsByTitleIdAsync(titleId, cancellationToken);
         var playerRecords = await envimaniaService.GetPlayerRecordsByTitleIdAsync(titleId, cancellationToken);
-        var titleRelease = await titleService.GetTitleReleaseDateAsync(titleId, cancellationToken);
-        var campaignReleases = await titleService.GetCampaignReleaseDatesAsync(titleId, cancellationToken);
+        var getPointsReleaseDate = await CreatePointsReleaseDateResolverAsync(titleId, titleService, cancellationToken);
 
         var calculationStartTimestamp = Stopwatch.GetTimestamp();
 
@@ -1241,7 +1282,7 @@ public static class TitleEndpoints
 
         foreach (var validation in validations)
         {
-            if ((validation.IsDefaultCar() && campaignsWithoutDefaultCar.Contains(validation.Map.Campaign?.Name ?? ""))
+            if ((validation.IsDefaultCar() && campaignsWithoutDefaultCar.Contains(validation.Map.CampaignId ?? 0))
                 || TitleIds.IsCarExcludedFromStats(titleId, validation.CarId))
             {
                 continue;
@@ -1269,17 +1310,7 @@ public static class TitleEndpoints
 
             var campaignName = validation.Map.Campaign?.Name;
 
-            DateTimeOffset? campaignRelease;
-            if (campaignName is not null && campaignReleases.TryGetValue(campaignName, out var campaignReleaseDateTime))
-            {
-                campaignRelease = campaignReleaseDateTime;
-            }
-            else
-            {
-                campaignRelease = titleRelease;
-            }
-
-            campaignRelease = TitleIds.GetPointsReleaseDate(titleId, validation.CarId, campaignRelease);
+            var campaignRelease = getPointsReleaseDate(validation);
 
             foreach (var (time, login) in timeLoginPairs)
             {
@@ -1445,8 +1476,7 @@ public static class TitleEndpoints
         var playerRecords = await envimaniaService.GetPlayerRecordsByTitleIdAsync(titleId, cancellationToken);
         var campaignsWithoutDefaultCar = await titleService.GetCampaignsWithoutDefaultCarAsync(titleId, cancellationToken);
         var totalCombinations = await envimaniaService.GetTotalCombinationsAsync(titleId, campaignsWithoutDefaultCar, cancellationToken);
-        var titleRelease = await titleService.GetTitleReleaseDateAsync(titleId, cancellationToken);
-        var campaignReleases = await titleService.GetCampaignReleaseDatesAsync(titleId, cancellationToken);
+        var getPointsReleaseDate = await CreatePointsReleaseDateResolverAsync(titleId, titleService, cancellationToken);
 
         var calculationStartTimestamp = Stopwatch.GetTimestamp();
 
@@ -1477,7 +1507,7 @@ public static class TitleEndpoints
 
         foreach (var validation in validations)
         {
-            if ((validation.IsDefaultCar() && campaignsWithoutDefaultCar.Contains(validation.Map.Campaign?.Name ?? ""))
+            if ((validation.IsDefaultCar() && campaignsWithoutDefaultCar.Contains(validation.Map.CampaignId ?? 0))
                 || TitleIds.IsCarExcludedFromStats(titleId, validation.CarId))
             {
                 continue;
@@ -1582,17 +1612,7 @@ public static class TitleEndpoints
 
             var campaignName = validation.Map.Campaign?.Name;
 
-            DateTimeOffset? campaignRelease;
-            if (campaignName is not null && campaignReleases.TryGetValue(campaignName, out var campaignReleaseDateTime))
-            {
-                campaignRelease = campaignReleaseDateTime;
-            }
-            else
-            {
-                campaignRelease = titleRelease;
-            }
-
-            campaignRelease = TitleIds.GetPointsReleaseDate(titleId, validation.CarId, campaignRelease);
+            var campaignRelease = getPointsReleaseDate(validation);
 
             foreach (var (time, login) in timeLoginPairs)
             {

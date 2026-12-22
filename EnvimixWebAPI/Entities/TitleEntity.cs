@@ -21,4 +21,9 @@ public sealed class TitleEntity
     public bool Downloadable { get; set; }
 
     public ICollection<CampaignEntity> Campaigns { get; set; } = [];
+
+    /// <summary>
+    /// Campaigns of other titles that this title includes too.
+    /// </summary>
+    public ICollection<CampaignEntity> ExtraCampaigns { get; set; } = [];
 }
