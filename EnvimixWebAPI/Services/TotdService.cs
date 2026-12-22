@@ -19,6 +19,7 @@ public sealed class TotdService(AppDbContext db) : ITotdService
 
         var mainCampaignMaps = db.Maps
             .WhereCampaignMapOfTitle(titleId)
+            .WhereCampaignReleased(DateTimeOffset.UtcNow)
             .Where(m => m.CampaignId != null && mainCampaignIds.Contains(m.CampaignId.Value));
 
         var mapCount = await mainCampaignMaps.CountAsync(cancellationToken);
