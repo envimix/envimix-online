@@ -72,12 +72,7 @@ public static class WebConfiguration
         }).AddStandardResilienceHandler();
 
         services.AddMasterServerMP4(x => x.AddStandardResilienceHandler(), x => x.AddStandardResilienceHandler());
-        services.AddHttpClient<ManiaPlanetIngameAPI>()
-            .ConfigureHttpClient(client =>
-            {
-                client.BaseAddress = new Uri(ManiaPlanetIngameAPI.BaseAddress);
-            })
-            .AddStandardResilienceHandler();
+        services.AddManiaPlanetIngameAPI().AddStandardResilienceHandler();
 
         services.AddResponseCompression(options =>
         {
