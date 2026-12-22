@@ -15,11 +15,11 @@ public sealed class TotdService(AppDbContext db) : ITotdService
 {
     public async Task<MapInfo?> GetMapAsync(string titleId, CancellationToken cancellationToken)
     {
-        var mainCampaignNames = TitleIds.GetMainCampaignNames(titleId);
+        var mainCampaignIds = await db.Campaigns.GetMainCampaignIdsAsync(titleId, cancellationToken);
 
         var mainCampaignMaps = db.Maps
             .WhereCampaignMapOfTitle(titleId)
-            .Where(m => mainCampaignNames.Contains(m.Campaign!.Name));
+            .Where(m => m.CampaignId != null && mainCampaignIds.Contains(m.CampaignId.Value));
 
         var mapCount = await mainCampaignMaps.CountAsync(cancellationToken);
 

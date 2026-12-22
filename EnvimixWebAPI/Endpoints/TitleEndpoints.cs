@@ -649,7 +649,7 @@ public static class TitleEndpoints
                 .ToArray();
 
             var isDefaultCar = validation.IsDefaultCar();
-            var isMainCampaign = TitleIds.IsMainCampaign(titleId, validation.Map.Campaign?.Name);
+            var isMainCampaign = validation.Map.Campaign.IsMainCampaign();
 
             if (isMainCampaign)
             {
@@ -1092,7 +1092,7 @@ public static class TitleEndpoints
                 .ToArray();
 
             var isDefaultCar = validation.IsDefaultCar();
-            var isMainCampaign = TitleIds.IsMainCampaign(titleId, validation.Map.Campaign?.Name);
+            var isMainCampaign = validation.Map.Campaign.IsMainCampaign();
 
             var totalRecordCount = timeLoginPairs.Length;
 
@@ -1293,7 +1293,7 @@ public static class TitleEndpoints
                 .ToArray();
 
             var isDefaultCar = validation.IsDefaultCar();
-            var isMainCampaign = TitleIds.IsMainCampaign(titleId, validation.Map.Campaign?.Name);
+            var isMainCampaign = validation.Map.Campaign.IsMainCampaign();
 
             var totalRecordCount = timeLoginPairs.Length;
 
@@ -1526,7 +1526,7 @@ public static class TitleEndpoints
                 .GetValueOrDefault($"{validation.CarId}_{validation.Gravity}_Time");
 
             var isDefaultCar = validation.IsDefaultCar();
-            var isMainCampaign = TitleIds.IsMainCampaign(titleId, validation.Map.Campaign?.Name);
+            var isMainCampaign = validation.Map.Campaign.IsMainCampaign();
 
             if (isMainCampaign)
             {

@@ -2577,11 +2577,11 @@ public sealed class EnvimaniaService(
         var campaignTitleIds = await titleService.GetCampaignTitleIdsAsync(titleId, cancellationToken);
         var mapCounts = await hybridCache.GetOrCreateAsync($"MainCampaignIdMapCounts_{titleId}", async token =>
         {
-            var mainCampaignNames = TitleIds.GetMainCampaignNames(titleId);
+            var mainCampaignIds = await db.Campaigns.GetMainCampaignIdsAsync(titleId, token);
 
             return await db.Maps
                 .WhereCampaignMapOfTitle(titleId)
-                .Where(x => mainCampaignNames.Contains(x.Campaign!.Name))
+                .Where(x => x.CampaignId != null && mainCampaignIds.Contains(x.CampaignId.Value))
                 .GroupBy(x => new { CampaignId = x.CampaignId!.Value, x.Collection })
                 .Select(g => new CampaignMapCount(g.Key.CampaignId, g.Key.Collection, g.Count()))
                 .ToArrayAsync(token);
