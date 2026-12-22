@@ -293,7 +293,11 @@ public static class MapEndpoints
                 x.AuthorLogin,
                 x.AuthorNickname,
                 x.Campaign,
-                DefaultCarEnabled = x.TitlePack == null || x.TitlePack.DefaultCarEnabled
+                // non-campaign maps always have the default car; campaign maps without a campaign belong to the title's main (unnamed) one
+                DefaultCarEnabled = !x.IsCampaignMap
+                    || x.TitlePack == null
+                    || !x.TitlePack.Campaigns.Any(c => !c.DefaultCarEnabled
+                        && (c.Id == x.CampaignId || (x.CampaignId == null && c.Name == "")))
             })
             .FirstOrDefaultAsync(cancellationToken);
 
@@ -378,7 +382,7 @@ public static class MapEndpoints
             };
 
         var cars = carStats
-            // titles with the default car disabled do not showcase its leaderboard
+            // campaigns with the default car disabled do not showcase its leaderboard
             .Where(carInfo => mapInfo.DefaultCarEnabled || !IsDefaultCar(carInfo.Id))
             .Select(carInfo =>
             {

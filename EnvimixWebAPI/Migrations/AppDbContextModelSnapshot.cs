@@ -30,6 +30,9 @@ namespace EnvimixWebAPI.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<bool>("DefaultCarEnabled")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<string>("DisplayName")
                         .HasMaxLength(255)
                         .HasColumnType("varchar(255)");
@@ -617,9 +620,6 @@ namespace EnvimixWebAPI.Migrations
                     b.Property<string>("Id")
                         .HasMaxLength(64)
                         .HasColumnType("varchar(64)");
-
-                    b.Property<bool>("DefaultCarEnabled")
-                        .HasColumnType("tinyint(1)");
 
                     b.Property<string>("DisplayName")
                         .HasMaxLength(255)

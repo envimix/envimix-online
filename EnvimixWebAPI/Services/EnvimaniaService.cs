@@ -124,7 +124,7 @@ public interface IEnvimaniaService
 
     Task RestoreRecordsAsync(CancellationToken cancellationToken);
 
-    Task<TotalCombinations> GetTotalCombinationsAsync(string titleId, CancellationToken cancellationToken);
+    Task<TotalCombinations> GetTotalCombinationsAsync(string titleId, IReadOnlySet<string> campaignsWithoutDefaultCar, CancellationToken cancellationToken);
     [Obsolete] Task<int> GetPossibleEnvimixCombinationsAsync(string titleId, CancellationToken cancellationToken);
     Task<Dictionary<string, Dictionary<string, (int Time, string Login)[]>>> GetGlobalTimeLoginPairsByTitleId(string titleId, CancellationToken cancellationToken);
     Task<Dictionary<string, Dictionary<string, (int Time, string Login)[]>>> GetEnvimixTimeLoginPairsByTitleId(string titleId, CancellationToken cancellationToken);
@@ -2559,32 +2559,42 @@ public sealed class EnvimaniaService(
         }
     }
 
-    public async Task<TotalCombinations> GetTotalCombinationsAsync(string titleId, CancellationToken cancellationToken)
+    public async Task<TotalCombinations> GetTotalCombinationsAsync(string titleId, IReadOnlySet<string> campaignsWithoutDefaultCar, CancellationToken cancellationToken)
     {
         using var activity = ActivitySource.StartActivity(nameof(GetTotalCombinationsAsync));
         activity?.SetTag("titleId", titleId);
 
         var excludedCarCount = TitleIds.GetStatsExcludedCars(titleId).Count(envimaniaOptions.Value.Car.Contains);
 
-        // excluded car count is part of the key so that the cached total refreshes once an excluded car is released
-        return await hybridCache.GetOrCreateAsync($"TotalCombinations_{titleId}_{excludedCarCount}", async token =>
+        // only the map counts are cached, so that the totals follow excluded cars and campaigns without the default car right away
+        var mapCounts = await hybridCache.GetOrCreateAsync($"MainCampaignMapCounts_{titleId}", async token =>
         {
             var mainCampaignNames = TitleIds.GetMainCampaignNames(titleId);
 
-            var mainCampaignMaps = db.Maps
-                .Where(x => x.TitlePackId == titleId && x.IsCampaignMap && mainCampaignNames.Contains(x.Campaign!.Name));
-
-            var mapCount = await mainCampaignMaps
-                .CountAsync(cancellationToken);
-
-            var environmentEnvimixMapCount = await mainCampaignMaps
-                .GroupBy(x => x.Collection)
-                .ToDictionaryAsync(g => g.Key, g => g.Count(), cancellationToken);
-
-            var envimixCarCount = envimaniaOptions.Value.Car.Count - 1 - excludedCarCount;
-
-            return new TotalCombinations(EnvimixCount: mapCount * envimixCarCount, DefaultCarCount: mapCount, environmentEnvimixMapCount);
+            return await db.Maps
+                .Where(x => x.TitlePackId == titleId && x.IsCampaignMap && mainCampaignNames.Contains(x.Campaign!.Name))
+                .GroupBy(x => new { Campaign = x.Campaign!.Name, x.Collection })
+                .Select(g => new CampaignMapCount(g.Key.Campaign, g.Key.Collection, g.Count()))
+                .ToArrayAsync(token);
         }, new() { Expiration = TimeSpan.FromDays(1) }, cancellationToken: cancellationToken);
+
+        var defaultCarMapCounts = mapCounts
+            .Where(x => !campaignsWithoutDefaultCar.Contains(x.Campaign))
+            .ToArray();
+
+        var mapCount = mapCounts.Sum(x => x.Count);
+        var envimixCarCount = envimaniaOptions.Value.Car.Count - 1 - excludedCarCount;
+
+        return new TotalCombinations(
+            EnvimixCount: mapCount * envimixCarCount,
+            DefaultCarCount: defaultCarMapCounts.Sum(x => x.Count),
+            MapCount: mapCount,
+            EnvironmentMapCount: SumByEnvironment(mapCounts),
+            EnvironmentDefaultCarMapCount: SumByEnvironment(defaultCarMapCounts));
+
+        static Dictionary<string, int> SumByEnvironment(IEnumerable<CampaignMapCount> counts) => counts
+            .GroupBy(x => x.Environment)
+            .ToDictionary(g => g.Key, g => g.Sum(x => x.Count));
     }
 
     public async Task<int> GetPossibleEnvimixCombinationsAsync(string titleId, CancellationToken cancellationToken)

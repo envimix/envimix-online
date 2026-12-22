@@ -247,8 +247,8 @@ public static class TitleEndpoints
             return TypedResults.NotFound();
         }
 
-        var defaultCarEnabled = await titleService.IsDefaultCarEnabledAsync(titleId, cancellationToken);
-        return CreateValidationsCsvResult(maps, envimaniaOptions.Value.Car, defaultCarEnabled, $"{titleId} validations");
+        var campaignsWithoutDefaultCar = await titleService.GetCampaignsWithoutDefaultCarAsync(titleId, cancellationToken);
+        return CreateValidationsCsvResult(maps, envimaniaOptions.Value.Car, campaignsWithoutDefaultCar, $"{titleId} validations");
     }
 
     /// <summary>
@@ -282,9 +282,9 @@ public static class TitleEndpoints
             return TypedResults.NotFound();
         }
 
-        var defaultCarEnabled = await titleService.IsDefaultCarEnabledAsync(titleId, cancellationToken);
+        var campaignsWithoutDefaultCar = await titleService.GetCampaignsWithoutDefaultCarAsync(titleId, cancellationToken);
         var fileName = campaignName == "" ? $"{titleId} validations" : $"{titleId} {campaignName} validations";
-        return CreateValidationsCsvResult(maps, envimaniaOptions.Value.Car, defaultCarEnabled, fileName);
+        return CreateValidationsCsvResult(maps, envimaniaOptions.Value.Car, campaignsWithoutDefaultCar, fileName);
     }
 
     private static async Task<ValidationsExport> GetValidationsExportAsync(
@@ -374,7 +374,7 @@ public static class TitleEndpoints
     private static FileContentHttpResult CreateValidationsCsvResult(
         IReadOnlyCollection<ValidationsExportMap> maps,
         IEnumerable<string> configuredCars,
-        bool defaultCarEnabled,
+        IReadOnlySet<string> campaignsWithoutDefaultCar,
         string fileName)
     {
         // every configured car gets a column, so missing validations show up as empty cells
@@ -390,8 +390,9 @@ public static class TitleEndpoints
 
         foreach (var map in maps)
         {
-            // titles with the default car disabled do not showcase its validation, same as on the map page
-            AppendCsvRow(csv, [map.Name, map.Collection, .. cars.Select(car => defaultCarEnabled || car != map.DefaultCarId
+            // campaigns with the default car disabled do not showcase its validation, same as on the map page
+            var showDefaultCar = !campaignsWithoutDefaultCar.Contains(map.CampaignName);
+            AppendCsvRow(csv, [map.Name, map.Collection, .. cars.Select(car => showDefaultCar || car != map.DefaultCarId
                 ? map.Validators.GetValueOrDefault(car) ?? ""
                 : "")]);
         }
@@ -594,13 +595,14 @@ public static class TitleEndpoints
     {
         var validations = await envimaniaService.GetValidationsByTitleIdAsync(titleId, cancellationToken);
         var playerRecords = await envimaniaService.GetPlayerRecordsByTitleIdAsync(titleId, cancellationToken);
-        var totalCombinations = await envimaniaService.GetTotalCombinationsAsync(titleId, cancellationToken);
+        var campaignsWithoutDefaultCar = await titleService.GetCampaignsWithoutDefaultCarAsync(titleId, cancellationToken);
+        var totalCombinations = await envimaniaService.GetTotalCombinationsAsync(titleId, campaignsWithoutDefaultCar, cancellationToken);
         var medalsByMapUid = configuration.GetSection("Medals").Get<Dictionary<string, MedalInfo>>() ?? [];
 
         var calculationStartTimestamp = Stopwatch.GetTimestamp();
 
-        // titles without the default car only have Envimix stats, so skip the default car and global work entirely
-        var hasDefaultCar = await titleService.IsDefaultCarEnabledAsync(titleId, cancellationToken);
+        // titles without the default car in any campaign only have Envimix stats, so skip the default car and global work entirely
+        var hasDefaultCar = await titleService.HasDefaultCarAsync(titleId, cancellationToken);
 
         var playerEnvimixCompleted = new Dictionary<string, int>();
         var playerDefaultCarCompleted = new Dictionary<string, CompletionMedals>();
@@ -625,7 +627,8 @@ public static class TitleEndpoints
 
         foreach (var validation in validations)
         {
-            if ((!hasDefaultCar && validation.IsDefaultCar()) || TitleIds.IsCarExcludedFromStats(titleId, validation.CarId))
+            if ((validation.IsDefaultCar() && campaignsWithoutDefaultCar.Contains(validation.Map.Campaign?.Name ?? ""))
+                || TitleIds.IsCarExcludedFromStats(titleId, validation.CarId))
             {
                 continue;
             }
@@ -956,7 +959,7 @@ public static class TitleEndpoints
                     .Select(gg => new PlayerCompletion
                     {
                         Login = gg.Key,
-                        Score = totalCombinations.DefaultCarCount == 0 ? 0 : (float)gg.Sum(x => x.Value) / totalCombinations.DefaultCarCount
+                        Score = totalCombinations.GetTotalCountForCombination(g.Key) == 0 ? 0 : (float)gg.Sum(x => x.Value) / totalCombinations.GetTotalCountForCombination(g.Key)
                     })
                     .OrderByDescending(x => x.Score)
                     .ToList()
@@ -1020,8 +1023,9 @@ public static class TitleEndpoints
 
         var calculationStartTimestamp = Stopwatch.GetTimestamp();
 
-        // titles without the default car only have Envimix stats, so skip the default car and global work entirely
-        var hasDefaultCar = await titleService.IsDefaultCarEnabledAsync(titleId, cancellationToken);
+        // titles without the default car in any campaign only have Envimix stats, so skip the default car and global work entirely
+        var hasDefaultCar = await titleService.HasDefaultCarAsync(titleId, cancellationToken);
+        var campaignsWithoutDefaultCar = await titleService.GetCampaignsWithoutDefaultCarAsync(titleId, cancellationToken);
 
         var playerEnvimixSkillpoints = new Dictionary<string, int>();
         var playerDefaultCarSkillpoints = new Dictionary<string, int>();
@@ -1035,7 +1039,8 @@ public static class TitleEndpoints
 
         foreach (var validation in validations)
         {
-            if ((!hasDefaultCar && validation.IsDefaultCar()) || TitleIds.IsCarExcludedFromStats(titleId, validation.CarId))
+            if ((validation.IsDefaultCar() && campaignsWithoutDefaultCar.Contains(validation.Map.Campaign?.Name ?? ""))
+                || TitleIds.IsCarExcludedFromStats(titleId, validation.CarId))
             {
                 continue;
             }
@@ -1219,8 +1224,9 @@ public static class TitleEndpoints
 
         var calculationStartTimestamp = Stopwatch.GetTimestamp();
 
-        // titles without the default car only have Envimix stats, so skip the default car and global work entirely
-        var hasDefaultCar = await titleService.IsDefaultCarEnabledAsync(titleId, cancellationToken);
+        // titles without the default car in any campaign only have Envimix stats, so skip the default car and global work entirely
+        var hasDefaultCar = await titleService.HasDefaultCarAsync(titleId, cancellationToken);
+        var campaignsWithoutDefaultCar = await titleService.GetCampaignsWithoutDefaultCarAsync(titleId, cancellationToken);
 
         var playerEnvimixActivityPoints = new Dictionary<string, int>();
         var playerDefaultCarActivityPoints = new Dictionary<string, int>();
@@ -1235,7 +1241,8 @@ public static class TitleEndpoints
 
         foreach (var validation in validations)
         {
-            if ((!hasDefaultCar && validation.IsDefaultCar()) || TitleIds.IsCarExcludedFromStats(titleId, validation.CarId))
+            if ((validation.IsDefaultCar() && campaignsWithoutDefaultCar.Contains(validation.Map.Campaign?.Name ?? ""))
+                || TitleIds.IsCarExcludedFromStats(titleId, validation.CarId))
             {
                 continue;
             }
@@ -1436,14 +1443,15 @@ public static class TitleEndpoints
         var stars = await starService.GetStarsByTitleIdAsync(titleId, cancellationToken);
         var validations = await envimaniaService.GetValidationsByTitleIdAsync(titleId, cancellationToken);
         var playerRecords = await envimaniaService.GetPlayerRecordsByTitleIdAsync(titleId, cancellationToken);
-        var totalCombinations = await envimaniaService.GetTotalCombinationsAsync(titleId, cancellationToken);
+        var campaignsWithoutDefaultCar = await titleService.GetCampaignsWithoutDefaultCarAsync(titleId, cancellationToken);
+        var totalCombinations = await envimaniaService.GetTotalCombinationsAsync(titleId, campaignsWithoutDefaultCar, cancellationToken);
         var titleRelease = await titleService.GetTitleReleaseDateAsync(titleId, cancellationToken);
         var campaignReleases = await titleService.GetCampaignReleaseDatesAsync(titleId, cancellationToken);
 
         var calculationStartTimestamp = Stopwatch.GetTimestamp();
 
-        // titles without the default car only have Envimix stats, so skip the default car and global work entirely
-        var hasDefaultCar = await titleService.IsDefaultCarEnabledAsync(titleId, cancellationToken);
+        // titles without the default car in any campaign only have Envimix stats, so skip the default car and global work entirely
+        var hasDefaultCar = await titleService.HasDefaultCarAsync(titleId, cancellationToken);
 
         var playerEnvimixSkillpoints = new Dictionary<string, int>();
         var playerEnvimixActivityPoints = new Dictionary<string, int>();
@@ -1469,7 +1477,8 @@ public static class TitleEndpoints
 
         foreach (var validation in validations)
         {
-            if ((!hasDefaultCar && validation.IsDefaultCar()) || TitleIds.IsCarExcludedFromStats(titleId, validation.CarId))
+            if ((validation.IsDefaultCar() && campaignsWithoutDefaultCar.Contains(validation.Map.Campaign?.Name ?? ""))
+                || TitleIds.IsCarExcludedFromStats(titleId, validation.CarId))
             {
                 continue;
             }
@@ -1955,7 +1964,7 @@ public static class TitleEndpoints
                     .Select(gg => new PlayerCompletion
                     {
                         Login = gg.Key,
-                        Score = totalCombinations.DefaultCarCount == 0 ? 0 : (float)gg.Sum(x => x.Value) / totalCombinations.DefaultCarCount
+                        Score = totalCombinations.GetTotalCountForCombination(g.Key) == 0 ? 0 : (float)gg.Sum(x => x.Value) / totalCombinations.GetTotalCountForCombination(g.Key)
                     })
                     .OrderByDescending(x => x.Score)
                     .ToList()

@@ -26,4 +26,10 @@ public sealed class CampaignEntity
     public int? Order { get; set; }
 
     public DateTimeOffset? ReleasedAt { get; set; }
+
+    /// <summary>
+    /// Whether the campaign lets players drive the default car on its maps. Campaigns without it only have Envimix stats and leaderboards.
+    /// Maps outside of campaigns always have the default car.
+    /// </summary>
+    public bool DefaultCarEnabled { get; set; } = true;
 }

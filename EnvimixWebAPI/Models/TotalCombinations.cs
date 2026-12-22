@@ -1,21 +1,31 @@
 ﻿namespace EnvimixWebAPI.Models;
 
-public sealed record TotalCombinations(int EnvimixCount, int DefaultCarCount, Dictionary<string, int> EnvironmentEnvimixMapCount)
-{ 
+public sealed record TotalCombinations(
+    int EnvimixCount,
+    int DefaultCarCount,
+    int MapCount,
+    Dictionary<string, int> EnvironmentMapCount,
+    Dictionary<string, int> EnvironmentDefaultCarMapCount)
+{
     public int TotalCount => EnvimixCount + DefaultCarCount;
 
     public int GetEnvimixCarCountForCombination(string car)
     {
-        var count = GetCountForCombinationOrDefault(car);
-        return count.HasValue ? DefaultCarCount - count.Value : DefaultCarCount;
+        // the default car is never an Envimix combination, even on maps where it is disabled
+        return MapCount - GetCountForCombination(EnvironmentMapCount, car);
     }
 
     public int GetDefaultCarCountForCombination(string car)
     {
-        return GetCountForCombinationOrDefault(car) ?? 0;
+        return GetCountForCombination(EnvironmentDefaultCarMapCount, car);
     }
 
-    private int? GetCountForCombinationOrDefault(string car)
+    public int GetTotalCountForCombination(string car)
+    {
+        return GetEnvimixCarCountForCombination(car) + GetDefaultCarCountForCombination(car);
+    }
+
+    private static int GetCountForCombination(Dictionary<string, int> environmentMapCount, string car)
     {
         var environment = car switch
         {
@@ -26,11 +36,6 @@ public sealed record TotalCombinations(int EnvimixCount, int DefaultCarCount, Di
             _ => null
         };
 
-        if (environment is not null && EnvironmentEnvimixMapCount.TryGetValue(environment, out var count))
-        {
-            return count;
-        }
-
-        return null;
+        return environment is null ? 0 : environmentMapCount.GetValueOrDefault(environment);
     }
 }
