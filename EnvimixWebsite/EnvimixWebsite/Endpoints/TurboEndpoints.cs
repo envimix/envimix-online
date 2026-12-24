@@ -1,10 +1,11 @@
-﻿using Microsoft.AspNetCore.Http.HttpResults;
+﻿using EnvimixWebsite.Services;
+using Microsoft.AspNetCore.Http.HttpResults;
 
 namespace EnvimixWebsite.Endpoints;
 
 internal static class TurboEndpoints
 {
-    private const string StableDownloadUrl = "https://prod.live.maniaplanet.com/ingame/public/titles/download/Envimix_Turbo@bigbang1112.Title.Pack.gbx";
+    private const string TitleId = "Envimix_Turbo@bigbang1112";
 
     public static void Map(WebApplication app)
     {
@@ -13,9 +14,18 @@ internal static class TurboEndpoints
         app.MapGet("/turbo/maniacode", GetManiaCode);
     }
 
-    private static RedirectHttpResult DownloadTurboFile()
+    private static async Task<Results<PhysicalFileHttpResult, RedirectHttpResult>> DownloadTurboFile(
+        ITitleDownloadService titleDownloadService,
+        CancellationToken cancellationToken)
     {
-        return TypedResults.Redirect(StableDownloadUrl, permanent: false);
+        var fallbackFile = await titleDownloadService.GetFallbackFileAsync(TitleId, cancellationToken);
+
+        if (fallbackFile?.PhysicalPath is not null)
+        {
+            return TypedResults.PhysicalFile(fallbackFile.PhysicalPath, "application/octet-stream", fallbackFile.Name, lastModified: fallbackFile.LastModified, enableRangeProcessing: true);
+        }
+
+        return TypedResults.Redirect(TitleDownloadService.GetManiaPlanetUrl(TitleId), permanent: false);
     }
 
     private static Results<PhysicalFileHttpResult, NotFound> DownloadPreviewTurboFile(IWebHostEnvironment env)
@@ -30,15 +40,22 @@ internal static class TurboEndpoints
         return TypedResults.PhysicalFile(fileInfo.PhysicalPath, "application/octet-stream", fileInfo.Name, lastModified: fileInfo.LastModified, enableRangeProcessing: true);
     }
 
-    private static ContentHttpResult GetManiaCode()
+    private static async Task<ContentHttpResult> GetManiaCode(
+        HttpRequest request,
+        ITitleDownloadService titleDownloadService,
+        CancellationToken cancellationToken)
     {
+        var downloadUrl = await titleDownloadService.GetFallbackFileAsync(TitleId, cancellationToken) is null
+            ? TitleDownloadService.GetManiaPlanetUrl(TitleId)
+            : $"{request.Scheme}://{request.Host}{request.PathBase}/turbo/download";
+
         var maniaCodeContent = $"""
             ﻿<?xml version="1.0" encoding="utf-8" ?>
             <maniacode noconfirmation="1">
                 <install_pack>
                     <name>$fffENVIMIX $ff0Turbo</name>
                     <file>Packs/Envimix_Turbo@bigbang1112.Title.Pack.Gbx</file>
-                    <url>{StableDownloadUrl}</url>
+                    <url>{downloadUrl}</url>
                 </install_pack>
             </maniacode>
             """;

@@ -50,6 +50,7 @@ public static class WebConfiguration
         services.AddHttpContextAccessor();
         services.AddHttpClient<IIdentityService, IdentityService>();
         services.AddHttpClient<IEnvimixService, EnvimixService>();
+        services.AddHttpClient<ITitleDownloadService, TitleDownloadService>();
 
         // Figures out HTTPS behind proxies
         services.Configure<ForwardedHeadersOptions>(options =>

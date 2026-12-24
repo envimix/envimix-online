@@ -97,9 +97,13 @@ internal static class TitleEndpoints
             : TypedResults.Redirect(downloadUrl, permanent: false);
     }
 
-    private static async Task<Results<RedirectHttpResult, NotFound>> DownloadTitleFile(
+    /// <summary>
+    /// Redirects to ManiaPlanet, or serves the self-hosted title pack when it's not available there.
+    /// </summary>
+    private static async Task<Results<PhysicalFileHttpResult, RedirectHttpResult, NotFound>> DownloadTitleFile(
         string titleId,
         IEnvimixService envimixService,
+        ITitleDownloadService titleDownloadService,
         CancellationToken cancellationToken)
     {
         var title = await envimixService.GetTitleAsync(titleId, cancellationToken);
@@ -108,7 +112,13 @@ internal static class TitleEndpoints
             return TypedResults.NotFound();
         }
 
-        return TypedResults.Redirect(GetTitleDownloadUrl(titleId), permanent: false);
+        var fallbackFile = await titleDownloadService.GetFallbackFileAsync(title.Id, cancellationToken);
+        if (fallbackFile?.PhysicalPath is not null)
+        {
+            return TypedResults.PhysicalFile(fallbackFile.PhysicalPath, "application/octet-stream", fallbackFile.Name, lastModified: fallbackFile.LastModified, enableRangeProcessing: true);
+        }
+
+        return TypedResults.Redirect(TitleDownloadService.GetManiaPlanetUrl(title.Id), permanent: false);
     }
 
     private static Results<PhysicalFileHttpResult, NotFound> DownloadTitlePreviewFile(
@@ -126,7 +136,9 @@ internal static class TitleEndpoints
 
     private static async Task<Results<ContentHttpResult, NotFound>> GetTitleManiaCode(
         string titleId,
+        HttpRequest request,
         IEnvimixService envimixService,
+        ITitleDownloadService titleDownloadService,
         CancellationToken cancellationToken)
     {
         var title = await envimixService.GetTitleAsync(titleId, cancellationToken);
@@ -136,20 +148,20 @@ internal static class TitleEndpoints
         }
 
         var displayName = string.IsNullOrWhiteSpace(title.DisplayName) ? title.Id : title.DisplayName;
-        return TypedResults.Content(CreateManiaCode(title.Id, displayName), "application/xml");
+        var downloadUrl = await titleDownloadService.GetFallbackFileAsync(title.Id, cancellationToken) is null
+            ? TitleDownloadService.GetManiaPlanetUrl(title.Id)
+            : $"{request.Scheme}://{request.Host}{request.PathBase}{TitleUrls.Get(title.Id)}/download";
+        return TypedResults.Content(CreateManiaCode(title.Id, displayName, downloadUrl), "application/xml");
     }
 
-    private static string GetTitleDownloadUrl(string titleId)
-        => $"https://prod.live.maniaplanet.com/ingame/public/titles/download/{Uri.EscapeDataString(titleId)}.Title.Pack.gbx";
-
-    private static string CreateManiaCode(string titleId, string displayName)
+    private static string CreateManiaCode(string titleId, string displayName, string downloadUrl)
         => $"""
             <?xml version="1.0" encoding="utf-8" ?>
             <maniacode noconfirmation="1">
                 <install_pack>
                     <name>{SecurityElement.Escape(displayName)}</name>
                     <file>Packs/{SecurityElement.Escape(titleId)}.Title.Pack.Gbx</file>
-                    <url>{SecurityElement.Escape(GetTitleDownloadUrl(titleId))}</url>
+                    <url>{SecurityElement.Escape(downloadUrl)}</url>
                 </install_pack>
             </maniacode>
             """;
